@@ -163,6 +163,7 @@ pub async fn run(a: App, method: &str, path: &str, q: &Q, b: V) -> Result<V> {
         }
         ("GET", ["reef", op @ ("connection" | "status")])
         | ("POST", ["reef", op @ "displayed"]) => return reef::api(&a, op, &b).await,
+        ("GET", ["setup"]) => return Ok(setup::check(q.get("refresh").is_some()).await),
         ("GET", ["harness"]) => return Ok(services::harness(None)),
         ("POST", ["harness", "preview"]) => {
             return Ok(services::harness(Some(req(&b, "request")?)));

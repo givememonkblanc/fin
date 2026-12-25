@@ -26,8 +26,10 @@ Real phone calls and bookings need your own provider accounts. The simulator let
 
 ```bash
 tar xzf fin-v0.5.0-linux-x64.tar.gz && cd fin-v0.5.0-linux-x64
-./run-fin.sh          # open http://127.0.0.1:7900
+./run-fin.sh          # prints an 'Open: http://127.0.0.1:7900/?token=…' link; open it
 ```
+
+**First run.** Open the printed link (it signs you in). Fin needs one AI model: if none is connected, the chat shows a *Getting started* card with the options and a **Check again** button. Pick one: sign in with ChatGPT (`./manta`, then `/login chatgpt`), set `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` and restart, or run a local model with Ollama. `GET /api/setup` shows the same status.
 
 **Or build from source.** You need [Bun](https://bun.sh) and Rust stable.
 

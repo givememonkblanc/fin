@@ -9,6 +9,7 @@ mod jobs;
 mod meeting;
 mod places;
 mod reef;
+mod setup;
 mod services;
 mod store;
 mod team;
@@ -312,6 +313,10 @@ async fn main() -> Result<()> {
         "Fin Rust listening on http://{addr} (data {})",
         a.dir.display()
     );
+    if env("FIN_TOKEN").is_none() {
+        // The login screen asks for this link; skip it for a token the operator chose.
+        println!("Open: http://{addr}/?token={}", a.token);
+    }
     axum::serve(listener, router)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;

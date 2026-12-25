@@ -1,5 +1,6 @@
 import { browserAction } from "../../shared/browser-action";
 import { WorkBrief } from "./WorkBrief";
+import { SetupCard } from "./SetupCard";
 import { PlaceAnswer } from "./PlaceAnswer";
 import { firstConflict } from "../../shared/agenda";
 import type {FinBootstrapState} from "../../shared/types";
@@ -285,6 +286,7 @@ export function ChatView({
               <div className="fin-muted">
                 원하는 결과를 편하게 말해 주세요.
               </div>
+              <SetupCard />
             </div>
           )}
 

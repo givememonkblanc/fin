@@ -50,7 +50,7 @@ impl Turn {
         }
     }
 }
-fn binary() -> Option<PathBuf> {
+pub(crate) fn binary() -> Option<PathBuf> {
     if env("FIN_DISABLE_MANTA").as_deref() == Some("1") {
         return None;
     }
@@ -582,6 +582,12 @@ async fn acp(a: &App, t: &Turn, key: &str, prompt: &str) -> Result<String> {
             };
             if m.get("method").is_none() && m["id"] == i {
                 if !m["error"].is_null() {
+                    if crate::setup::check(false).await["ready"] == false {
+                        return Err(err(
+                            503,
+                            "AI 모델이 아직 연결되지 않았어요. 채팅 첫 화면의 '시작하기'에서 연결 방법을 확인하세요.",
+                        ));
+                    }
                     return Err(err(
                         502,
                         "Manta가 요청을 완료하지 못했어요. 자동 재실행하지 않았어요.",
