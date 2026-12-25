@@ -4,6 +4,8 @@
 
 [한국어](#한국어) · [Quick start](#quick-start) · [Architecture](docs/ARCHITECTURE.md) · [Contribute](CONTRIBUTING.md)
 
+<p align="center"><img src="docs/demo.gif" alt="Fin asks for approval before placing a call" width="720"><br><sub>Hand Fin a call → it stops for your approval → the decision is logged. (Simulated call, no provider account needed. <a href="docs/demo.mp4">MP4</a>)</sub></p>
+
 <p align="center"><img src="docs/work.png" alt="Fin desktop: hand over a task, see what Fin is handling" width="720"><br><img src="docs/work-mobile.png" alt="Fin on mobile" width="240"></p>
 
 ## What it does
