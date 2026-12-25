@@ -1,4 +1,41 @@
-# Fin (핀) — Rust personal agent powered by Manta Core
+# Fin (핀)
+
+**A local-first personal agent that asks before it acts.** Hand Fin a chore in chat — watch a page, compare restaurants, schedule with a friend, place a call — and it works in the background, then stops for your approval before anything with side effects.
+
+[한국어](#한국어) · [Quick start](#quick-start) · [Architecture](docs/ARCHITECTURE.md) · [Contribute](CONTRIBUTING.md)
+
+## What it does
+
+- **Chat that carries out tasks.** Ask a follow-up, change a condition, or ask why it chose an option in the same conversation.
+- **Tasks that run while you're away.** Schedule once, daily or weekly. Watch a web page and act when a condition appears. State lives in a local SQLite file.
+- **Approval cards for side effects.** Calls, bookings and writes triggered by untrusted web content require your approval. Approvals and results go to an audit log. Secrets are redacted.
+- **Browser, phone and friends.** A Chromium session you can take over, simulated or real phone calls (Twilio, KAT Cloud), and friend-to-friend scheduling where both sides approve.
+- **Telegram control.** Approve or reject from chat with inline buttons.
+- **Memory you can read.** `SOUL.md`, `MEMORY.md` and daily notes are plain Markdown that you can edit.
+- **One binary.** The server is a Rust executable with the web UI embedded. It needs no Node.js or Bun at runtime and uses your installed [Manta Core](https://github.com/givememonkblanc/manta) as the agent engine.
+
+Real phone calls and bookings need your own provider accounts. The simulator lets you try the full flow without placing a real call.
+
+## Quick start
+
+You need [Bun](https://bun.sh) and Rust stable to build.
+
+```bash
+bun install --frozen-lockfile
+bun run build:native
+FIN_PORT=7910 FIN_PAUSE_AUTOMATION=1 ./target/release/fin
+curl http://127.0.0.1:7910/api/health   # "runtime":"rust"
+```
+
+Open `http://127.0.0.1:7910`. The first run creates a login token in the data directory (`~/.local/share/fin-native/token` on Linux). Put the `manta` executable on your `PATH` or set `FIN_MANTA_BIN`. Details follow below.
+
+## 한국어
+
+Fin(핀)은 **실행 전에 먼저 허락을 구하는 로컬 우선 개인 에이전트**입니다. 채팅으로 일을 맡기면 백그라운드에서 처리하고, 전화·예약처럼 되돌리기 어려운 행동은 승인 카드로 멈춰 묻습니다. 데이터와 기억은 내 컴퓨터의 SQLite와 Markdown에 저장됩니다. 실제 전화와 예약에는 직접 연결한 공급자 계정이 필요하며, 모의 통화로 전체 흐름을 먼저 시험할 수 있습니다. 설치와 설정은 아래 한국어 안내를 따르세요.
+
+---
+
+## 상세 안내
 
 기본 서버는 Rust 바이너리 `fin`이다. 모바일과 웹은 기존 React PWA를 사용한다. 웹 번들을 컴파일할 때 바이너리에 포함하므로 실행 환경에 Bun이나 Node.js가 필요 없다. 대화에는 별도 Manta 실행 파일과 모델 설정이 필요하고, 브라우저 조작에는 Chromium이 필요하다.
 
