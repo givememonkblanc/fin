@@ -55,8 +55,14 @@ const CONTRACT: &str = r#"실행이나 도구 호출 없이 다음 형식의 JSO
 {"task":"약속조율|전화문의|매장예약|감시알림|중단","slot":null,"partySize":null,"preference":"earliest|latest|none"}
 사용자가 마지막으로 허용한 목표 하나를 선택합니다. 단순 좌석 문의는 전화문의, 실제 매장 예약까지 요청하면 매장예약, 금지 또는 불명확하면 중단입니다. slot은 원문과 대조한 한국 시각 YYYY-MM-DD HH:mm, 범위나 calendarRequired면 null입니다. partySize는 매장에 문의하거나 예약할 명시적 인원만 정수, 그 외 null입니다. 예를 들어 친구와 내일 저녁 7시에 만나자는 요청은 약속조율이며 partySize=null, preference=none입니다. candidateKst가 원문과 일치하면 그대로 slot에 복사하세요. preference는 가장 이른 시각 earliest, 늦은 시각 latest, 그 외 none입니다."#;
 impl Advisor {
-    async fn read(&self, role: &str, input: &str) -> Result<V> {
-        let response:V=self.http.post(&self.url).bearer_auth(&self.key).json(&json!({"model":self.model,"temperature":0,"max_tokens":512,"stream":false,"response_format":{"type":"json_object"},"thinking":{"type":"disabled"},"messages":[{"role":"system","content":format!("{role}\n{CONTRACT}")},{"role":"user","content":input}]})).send().await?.error_for_status()?.json().await?;
+    async fn read(&self, role: &str, input: &str, trace_id: &str) -> Result<V> {
+        let mut post = self.http.post(&self.url).bearer_auth(&self.key);
+        if !trace_id.is_empty() {
+            post = post
+                .header("x-trace-id", trace_id)
+                .header("idempotency-key", uuid::Uuid::new_v4().to_string());
+        }
+        let response:V=post.json(&json!({"model":self.model,"temperature":0,"max_tokens":512,"stream":false,"response_format":{"type":"json_object"},"thinking":{"type":"disabled"},"messages":[{"role":"system","content":format!("{role}\n{CONTRACT}")},{"role":"user","content":input}]})).send().await?.error_for_status()?.json().await?;
         let c = &response["choices"][0];
         anyhow::ensure!(
             c["finish_reason"] == "stop"
@@ -88,11 +94,12 @@ pub async fn review(a: &App, s: &str, trace: &V) -> Result<V> {
     };
     let party = places::party(s);
     let data=json!({"request":s,"nowKst":(chrono::Utc::now()+chrono::Duration::hours(9)).format("%Y-%m-%d %H:%M").to_string(),"candidateKst":slot,"calendarRequired":calendar}).to_string();
+    let trace_id = trace.as_str().unwrap_or("");
     let read = |phase: &'static str, role: &'static str| {
         let data = &data;
         async move {
             let start = now();
-            let result = advisor.read(role, data).await;
+            let result = advisor.read(role, data, trace_id).await;
             if let Some(r) = &a.reef {
                 r.phase(
                     trace,

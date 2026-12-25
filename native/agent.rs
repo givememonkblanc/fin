@@ -608,6 +608,7 @@ async fn acp(a: &App, t: &Turn, key: &str, prompt: &str) -> Result<String> {
         .env_remove("OPENAI_API_KEY")
         .env_remove("KATCLOUD_API_KEY")
         .env("MANTA_REMORA_CLIENT", "fin")
+        .env("MANTA_TRACE_ID", txt(&t.trace))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
