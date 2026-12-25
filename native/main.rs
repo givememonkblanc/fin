@@ -1,0 +1,351 @@
+mod agent;
+mod api;
+mod booking;
+mod browser;
+mod evidence;
+mod jobs;
+mod meeting;
+mod places;
+mod reef;
+mod services;
+mod store;
+mod team;
+mod telegram;
+mod twilio;
+use anyhow::{Context, Result};
+use axum::{
+    Json, Router,
+    body::Bytes,
+    extract::{
+        OriginalUri, Query, State,
+        ws::{Message, WebSocketUpgrade},
+    },
+    http::{HeaderMap, Method, StatusCode},
+    response::{IntoResponse, Response},
+    routing::{any, get, post},
+};
+use rusqlite::{Connection, params};
+use serde_json::{Value as V, json};
+use std::{
+    collections::{HashMap, HashSet},
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, MutexGuard},
+    time::Duration,
+};
+use subtle::ConstantTimeEq;
+use tokio::sync::{broadcast, oneshot};
+include!(concat!(env!("OUT_DIR"), "/assets.rs"));
+
+type App = Arc<Fin>;
+struct Fin {
+    tickets: Mutex<HashMap<String, twilio::Ticket>>,
+    telegram: telegram::Bot,
+    advisor: Option<team::Advisor>,
+    dir: PathBuf,
+    base: String,
+    token: String,
+    conn: Mutex<Connection>,
+    reef: Option<Arc<reef::Tracker>>,
+    events: broadcast::Sender<String>,
+    http: reqwest::Client,
+    pending: Mutex<HashMap<String, oneshot::Sender<bool>>>,
+    turns: Mutex<HashMap<String, Arc<agent::Turn>>>,
+    busy: Mutex<HashSet<String>>,
+    browser: tokio::sync::Mutex<browser::Browser>,
+    frame: Mutex<V>,
+    devices: Mutex<V>,
+}
+impl Fin {
+    fn db(&self) -> MutexGuard<'_, Connection> {
+        self.conn.lock().unwrap()
+    }
+    fn emit(&self, v: V) {
+        let _ = self.events.send(v.to_string());
+    }
+    fn changed(&self) {
+        self.emit(json!({"type":"state_changed"}))
+    }
+    fn v(&self) -> Result<V> {
+        store::vault(&self.db())
+    }
+}
+fn env(k: &str) -> Option<String> {
+    std::env::var(k)
+        .ok()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+}
+fn now() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+fn id() -> String {
+    format!("native_{}", uuid::Uuid::new_v4().simple())
+}
+fn txt(v: &V) -> &str {
+    v.as_str().unwrap_or("")
+}
+fn clip(s: &str, n: usize) -> String {
+    s.chars().take(n).collect()
+}
+fn req<'a>(b: &'a V, k: &str) -> Result<&'a str> {
+    b[k].as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| err(400, "필수 입력을 확인해 주세요."))
+}
+fn web_url(s: &str) -> Result<reqwest::Url> {
+    reqwest::Url::parse(s)
+        .ok()
+        .filter(|u| {
+            matches!(u.scheme(), "https" | "http")
+                && u.has_host()
+                && u.username().is_empty()
+                && u.password().is_none()
+        })
+        .ok_or_else(|| err(400, "유효한 HTTP(S) 주소가 필요합니다."))
+}
+#[derive(Debug)]
+struct Public(u16, &'static str);
+impl std::fmt::Display for Public {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.1)
+    }
+}
+impl std::error::Error for Public {}
+fn err(n: u16, s: &'static str) -> anyhow::Error {
+    Public(n, s).into()
+}
+fn explain(e: &anyhow::Error) -> &'static str {
+    e.downcast_ref::<Public>()
+        .map(|e| e.1)
+        .unwrap_or("실행 결과를 확인할 수 없습니다.")
+}
+fn response(v: Result<V>) -> Response {
+    match v {
+        Ok(body) => Json(body).into_response(),
+        Err(e) => {
+            let n = e.downcast_ref::<Public>().map_or(500, |p| p.0);
+            (
+                StatusCode::from_u16(n).unwrap(),
+                Json(json!({"error":explain(&e)})),
+            )
+                .into_response()
+        }
+    }
+}
+type Q = HashMap<String, String>;
+fn bearer(h: &HeaderMap) -> &str {
+    h.get("authorization")
+        .and_then(|s| s.to_str().ok())
+        .and_then(|x| x.strip_prefix("Bearer "))
+        .unwrap_or("")
+}
+fn authorized(a: &App, h: &HeaderMap, q: &Q) -> bool {
+    [bearer(h), q.get("token").map_or("", String::as_str)]
+        .iter()
+        .any(|s| bool::from(a.token.as_bytes().ct_eq(s.as_bytes())))
+}
+async fn socket(
+    State(a): State<App>,
+    headers: HeaderMap,
+    Query(q): Query<Q>,
+    ws: WebSocketUpgrade,
+) -> Response {
+    if !authorized(&a, &headers, &q) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let mut rx = a.events.subscribe();
+    ws.on_upgrade(move |mut sock| async move{
+ loop{tokio::select!{
+ ev=rx.recv()=>{let s=match ev{Ok(s)=>s,Err(broadcast::error::RecvError::Lagged(_))=>json!({"type":"state_changed"}).to_string(),Err(_)=>break};if sock.send(Message::Text(s.into())).await.is_err(){break;}},
+ msg=sock.recv()=>if matches!(msg,None|Some(Err(_))|Some(Ok(Message::Close(_)))){break;}
+ }}
+ })
+}
+async fn api_handler(
+    State(a): State<App>,
+    h: HeaderMap,
+    method: Method,
+    OriginalUri(uri): OriginalUri,
+    Query(q): Query<Q>,
+    body: Bytes,
+) -> Response {
+    let path = uri.path().strip_prefix("/api/").unwrap_or("");
+    let peer = method == Method::POST && matches!(path, "a2a/negotiate" | "a2a/decision");
+    if !peer && !authorized(&a, &h, &q) {
+        return response(Err(err(401, "Unauthorized")));
+    }
+    let b = if body.is_empty() {
+        json!({})
+    } else {
+        match serde_json::from_slice::<V>(&body) {
+            Ok(v) if v.is_object() => v,
+            _ => return response(Err(err(400, "잘못된 JSON입니다."))),
+        }
+    };
+    if peer {
+        return response(meeting::incoming(
+            &a,
+            &h,
+            path.trim_start_matches("a2a/"),
+            &b,
+        ));
+    }
+    response(api::run(a, method.as_str(), path, &q, b).await)
+}
+async fn static_page(OriginalUri(uri): OriginalUri) -> Response {
+    let path = match uri.path() {
+        "/" => "index.html",
+        p => p.trim_start_matches('/'),
+    };
+    if let Some((mime, data)) = asset(path) {
+        (
+            [
+                ("content-type", mime),
+                ("referrer-policy", "no-referrer"),
+                ("x-content-type-options", "nosniff"),
+            ],
+            data,
+        )
+            .into_response()
+    } else {
+        StatusCode::NOT_FOUND.into_response()
+    }
+}
+fn data_dir() -> PathBuf {
+    if let Some(d) = env("FIN_DATA_DIR") {
+        return d.into();
+    }
+    let base = env(if cfg!(windows) {
+        "LOCALAPPDATA"
+    } else {
+        "XDG_DATA_HOME"
+    })
+    .map(PathBuf::from)
+    .unwrap_or_else(|| {
+        PathBuf::from(env("HOME").unwrap_or_else(|| ".".into())).join(".local/share")
+    });
+    base.join("fin-native")
+}
+#[tokio::main]
+async fn main() -> Result<()> {
+    let dir = data_dir();
+    store::directory(&dir)?;
+    let token_path = dir.join("token");
+    let token = if let Some(s) = env("FIN_TOKEN") {
+        s
+    } else {
+        if !token_path.exists() {
+            store::create(
+                &token_path,
+                &format!(
+                    "{}{}",
+                    uuid::Uuid::new_v4().simple(),
+                    uuid::Uuid::new_v4().simple()
+                ),
+            )?;
+        }
+        std::fs::read_to_string(&token_path)?.trim().to_owned()
+    };
+    anyhow::ensure!(
+        token.len() >= 16,
+        "Fin token must have at least 16 characters"
+    );
+    let host = env("FIN_HOST").unwrap_or_else(|| "127.0.0.1".into());
+    let port = env("FIN_PORT")
+        .as_deref()
+        .unwrap_or("7900")
+        .parse::<u16>()?;
+    let listener = tokio::net::TcpListener::bind((host.as_str(), port)).await?;
+    let addr = listener.local_addr()?;
+    let base = format!(
+        "http://{}",
+        if addr.ip().is_unspecified() {
+            std::net::SocketAddr::new(
+                if addr.is_ipv6() {
+                    std::net::Ipv6Addr::LOCALHOST.into()
+                } else {
+                    std::net::Ipv4Addr::LOCALHOST.into()
+                },
+                addr.port(),
+            )
+        } else {
+            addr
+        }
+    );
+    let a = Arc::new(Fin {
+        tickets: Default::default(),
+        telegram: Default::default(),
+        advisor: team::load(),
+        conn: Mutex::new(store::open(&dir)?),
+        reef: reef::Tracker::open(&dir).unwrap_or_else(|_| {
+            eprintln!("Invalid Reef config or queue. Tracking disabled.");
+            None
+        }),
+        dir,
+        token,
+        base,
+        events: broadcast::channel(64).0,
+        http: reqwest::Client::builder()
+            .timeout(Duration::from_secs(15))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()?,
+        pending: Mutex::default(),
+        turns: Mutex::default(),
+        busy: Mutex::default(),
+        browser: tokio::sync::Mutex::new(browser::Browser::default()),
+        frame: Mutex::new(browser::idle()),
+        devices: Mutex::new(json!([])),
+    });
+    booking::restore(&a)?;
+    telegram::reload(&a)?;
+    if env("FIN_PAUSE_AUTOMATION").as_deref() != Some("1") {
+        jobs::start(a.clone())?;
+        twilio::resume(&a)?;
+    }
+    let router=Router::new().route("/api/health",get(|State(app):State<App>|async move{Json(json!({"ok":true,"service":"fin","version":env!("CARGO_PKG_VERSION"),"runtime":"rust","engine":"manta","manta":agent::status(&app)}))}))
+ .route("/api/voice/twilio/twiml/{id}",post(twilio::xml)).route("/ws/twilio-media/{id}/{key}",get(twilio::media)).route("/api/{*path}",any(api_handler)).route("/ws",get(socket)).route("/mcp",post(agent::mcp)).fallback(get(static_page)).with_state(a.clone());
+    println!(
+        "Fin Rust listening on http://{addr} (data {})",
+        a.dir.display()
+    );
+    axum::serve(listener, router)
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+fn test_app(dir: &Path) -> App {
+    Arc::new(Fin {
+        dir: dir.into(),
+        conn: Mutex::new(store::open(dir).unwrap()),
+        base: "http://127.0.0.1".into(),
+        token: id(),
+        advisor: None,
+        telegram: Default::default(),
+        tickets: Default::default(),
+        reef: None,
+        events: broadcast::channel(64).0,
+        http: reqwest::Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(4))
+            .build()
+            .unwrap(),
+        pending: Default::default(),
+        turns: Default::default(),
+        busy: Default::default(),
+        browser: Default::default(),
+        frame: Mutex::new(browser::idle()),
+        devices: Mutex::new(json!([])),
+    })
+}
+#[cfg(test)]
+async fn serve_test(router: Router) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    format!("http://{addr}")
+}

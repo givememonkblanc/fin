@@ -4,6 +4,8 @@
 
 [한국어](#한국어) · [Quick start](#quick-start) · [Architecture](docs/ARCHITECTURE.md) · [Contribute](CONTRIBUTING.md)
 
+<p align="center"><img src="docs/work.png" alt="Fin desktop: hand over a task, see what Fin is handling" width="720"><br><img src="docs/work-mobile.png" alt="Fin on mobile" width="240"></p>
+
 ## What it does
 
 - **Chat that carries out tasks.** Ask a follow-up, change a condition, or ask why it chose an option in the same conversation.

@@ -2,13 +2,24 @@ name: ci
 on: [push, pull_request]
 permissions: { contents: read }
 jobs:
-  test:
+  rust:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      - run: bun run typecheck && bun run build
-      # Browser tests need a Chromium build: set FIN_CHROME_PATH to run the full suite.
+      - run: bun run typecheck
+      - run: bun run build
+      - run: cargo test --locked
+      - run: cargo build --release --locked --bin fin
+  bun:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      # Browser tests need Chromium (FIN_CHROME_PATH) and one test needs an installed `manta`;
+      # those are skipped or may fail on a bare runner, so this job is advisory.
       - run: bun test --timeout 120000
         continue-on-error: true

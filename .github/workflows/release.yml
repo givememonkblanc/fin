@@ -1,0 +1,55 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  bundle:
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-22.04, name: linux-x64 }
+          - { os: macos-14, name: macos-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: givememonkblanc/manta, ref: main, path: manta-cli, persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: cargo build --release --locked --bin fin
+      - run: cargo build --release -p rustcode-cli
+        working-directory: manta-cli
+      - name: Package
+        run: |
+          set -eu
+          pkg="fin-${GITHUB_REF_NAME:-dev}-${{ matrix.name }}"
+          mkdir -p "dist-pkg/$pkg"
+          cp target/release/fin "dist-pkg/$pkg/fin"
+          cp manta-cli/target/release/rustcode "dist-pkg/$pkg/manta"
+          cp LICENSE README.md "dist-pkg/$pkg/"
+          cat > "dist-pkg/$pkg/run-fin.sh" <<'SH'
+          #!/bin/sh
+          # Starts Fin with the bundled Manta CLI. Open http://127.0.0.1:7900
+          here=$(cd "$(dirname "$0")" && pwd)
+          FIN_MANTA_BIN="$here/manta" exec "$here/fin" "$@"
+          SH
+          chmod +x "dist-pkg/$pkg/run-fin.sh" "dist-pkg/$pkg/fin" "dist-pkg/$pkg/manta"
+          tar -C dist-pkg -czf "$pkg.tar.gz" "$pkg"
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.name }}", path: "fin-*.tar.gz" }
+  publish:
+    needs: bundle
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: assets, merge-multiple: true }
+      - run: cd assets && sha256sum fin-*.tar.gz > SHA256SUMS.txt
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" --generate-notes --title "Fin $GITHUB_REF_NAME"
