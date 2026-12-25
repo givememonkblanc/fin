@@ -1,6 +1,12 @@
 Fin
 Copyright 2026 Fin Contributors
 
-Licensed under the MIT License, see LICENSE.
+Fin is licensed under the MIT License, see LICENSE.
+
+Release archives also contain:
+  manta                    The Manta CLI, built from github.com/givememonkblanc/manta
+                           (license in LICENSE-manta).
+  THIRD_PARTY_LICENSES.txt List of the Rust crates compiled into the `fin` binary
+                           with their license expressions.
+
 Dependencies installed separately remain subject to their upstream terms.
-This snapshot excludes execution logs, private evaluator data (only the Fin Hard manifest and README are included) and user stores.

@@ -7,7 +7,13 @@ use std::sync::{LazyLock, Mutex as StdMutex};
 use std::time::Instant;
 
 const CACHE_SECS: u64 = 15;
-const NEGATIVE: [&str; 5] = ["not set", "not signed in", "not found", "not installed", "not running"];
+const NEGATIVE: [&str; 5] = [
+    "not set",
+    "not signed in",
+    "not found",
+    "not installed",
+    "not running",
+];
 
 static CACHE: LazyLock<StdMutex<Option<(Instant, V)>>> = LazyLock::new(Default::default);
 
@@ -22,8 +28,12 @@ fn item(name: &str, detail: &str) -> V {
 pub fn parse(doctor: &str) -> Vec<V> {
     let mut out = vec![];
     for line in doctor.lines() {
-        let Some(line) = line.trim().strip_prefix("- ") else { continue };
-        let Some((head, rest)) = line.split_once(": ") else { continue };
+        let Some(line) = line.trim().strip_prefix("- ") else {
+            continue;
+        };
+        let Some((head, rest)) = line.split_once(": ") else {
+            continue;
+        };
         if matches!(head, "Workspace" | "Last selected" | "Config") {
             continue;
         }
@@ -53,8 +63,14 @@ pub fn summarize(doctor: Option<&str>) -> V {
 
 async fn doctor() -> Option<String> {
     let bin = agent::binary()?;
-    let run = tokio::process::Command::new(bin).arg("doctor").kill_on_drop(true).output();
-    let out = tokio::time::timeout(Duration::from_secs(8), run).await.ok()?.ok()?;
+    let run = tokio::process::Command::new(bin)
+        .arg("doctor")
+        .kill_on_drop(true)
+        .output();
+    let out = tokio::time::timeout(Duration::from_secs(8), run)
+        .await
+        .ok()?
+        .ok()?;
     Some(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
@@ -83,16 +99,35 @@ mod tests {
         let v = summarize(Some(EMPTY));
         assert_eq!(v["ready"], false);
         assert_eq!(v["mantaAvailable"], true);
-        let names: Vec<_> = v["providers"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap().to_owned()).collect();
+        let names: Vec<_> = v["providers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["name"].as_str().unwrap().to_owned())
+            .collect();
         assert!(names.contains(&"API keys openai".to_owned()), "{names:?}");
         assert!(names.contains(&"Local ollama".to_owned()));
-        assert!(!names.iter().any(|n| n.starts_with("Workspace") || n.starts_with("Config")));
+        assert!(
+            !names
+                .iter()
+                .any(|n| n.starts_with("Workspace") || n.starts_with("Config"))
+        );
     }
 
     #[test]
     fn one_ready_provider_is_enough() {
-        for ok in ["- API keys: openai=set | anthropic=not set | gemini=not set", "- Local: ollama=not installed | remora=running (127.0.0.1:8343)", "- ChatGPT (Native OAuth): signed in as someone"] {
-            let text = EMPTY.lines().filter(|l| !l.contains(ok.split(':').next().unwrap())).collect::<Vec<_>>().join("\n") + "\n" + ok;
+        for ok in [
+            "- API keys: openai=set | anthropic=not set | gemini=not set",
+            "- Local: ollama=not installed | remora=running (127.0.0.1:8343)",
+            "- ChatGPT (Native OAuth): signed in as someone",
+        ] {
+            let text = EMPTY
+                .lines()
+                .filter(|l| !l.contains(ok.split(':').next().unwrap()))
+                .collect::<Vec<_>>()
+                .join("\n")
+                + "\n"
+                + ok;
             assert_eq!(summarize(Some(&text))["ready"], true, "{ok}");
         }
     }
@@ -100,7 +135,10 @@ mod tests {
     #[test]
     fn missing_manta_is_reported() {
         let v = summarize(None);
-        assert_eq!((v["mantaAvailable"].clone(), v["ready"].clone()), (json!(false), json!(false)));
+        assert_eq!(
+            (v["mantaAvailable"].clone(), v["ready"].clone()),
+            (json!(false), json!(false))
+        );
         assert!(v["hint"].as_str().unwrap().contains("FIN_MANTA_BIN"));
     }
 }

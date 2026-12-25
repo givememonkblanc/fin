@@ -82,6 +82,17 @@ pub async fn command(a: &App, node: &str, b: &V) -> Result<V> {
         "screenshot" => json!({"action":"screenshot"}),
         _ => return Err(err(400, "허용되지 않은 기기 명령입니다.")),
     };
+    // Audit who/what only; typed text is recorded by length, never by content.
+    let kind = txt(&cmd["action"]).to_string();
+    let detail = if kind == "type_text" {
+        format!(
+            "기기 {node} · type_text {}자 · 사용자 직접 조작",
+            txt(&cmd["text"]).chars().count()
+        )
+    } else {
+        format!("기기 {node} · {kind} · 사용자 직접 조작")
+    };
+    store::audit(&a.db(), "user", "기기 명령", "user_action", &detail)?;
     let r: V = hub(a, &device_path(node, "command")?, true)?
         .json(&cmd)
         .send()
@@ -331,6 +342,13 @@ async fn kat(a: &App, v: &V, c: &V, op: &str) -> Result<V> {
     set_call(a, txt(&c["id"]), status, Some(sid))
 }
 pub async fn hangup(a: &App, key: &str) -> Result<V> {
+    store::audit(
+        &a.db(),
+        "user",
+        "통화 종료",
+        "user_action",
+        &format!("통화 {key} · 사용자 직접 조작"),
+    )?;
     let c = one(
         &a.db(),
         "SELECT * FROM calls WHERE id=? AND mode IN ('katcloud','twilio') AND ended_at IS NULL",
@@ -353,13 +371,16 @@ pub async fn resolve(a: &App, key: &str, yes: bool) -> Result<V> {
     let p = one(&a.db(), "SELECT * FROM approvals WHERE id=?", key)?;
     if p["category"] == "a2a_plan" {
         let approval = agent::decide(a, key, yes)?;
+        agent::expired(&approval)?;
         let synced = meeting::sync(a, req(&p["details"], "sessionId")?)
             .await
             .is_ok();
         return Ok(json!({"approval":approval,"synced":synced}));
     }
     if p["category"] != "phone_call" || p["status"] != "pending" {
-        return Ok(json!({"approval":agent::decide(a,key,yes)?}));
+        let approval = agent::decide(a, key, yes)?;
+        agent::expired(&approval)?;
+        return Ok(json!({"approval":approval}));
     }
     let cid = req(&p["details"], "callId")?;
     let original = one(&a.db(), "SELECT * FROM calls WHERE id=?", cid)?;
@@ -372,11 +393,16 @@ pub async fn resolve(a: &App, key: &str, yes: bool) -> Result<V> {
         || booking::verify_dial(a, &p, &original).await.is_ok();
     let v = a.v()?;
     let valid = available && valid_target && p["details"]["senderRevision"] == revision(a)?;
-    let approved = agent::decide(a, key, yes && valid)?;
+    let choice = match (yes, valid) {
+        (false, _) => agent::Choice::No,
+        (true, true) => agent::Choice::Yes,
+        (true, false) => agent::Choice::Invalid,
+    };
+    let approved = agent::decide_as(a, key, choice)?;
     let go = approved["status"] == "approved" && valid;
     let c = {
         let db = a.db();
-        if db.execute("UPDATE calls SET status='dialing' WHERE id=? AND approval_id=? AND status='awaiting_approval'",params![cid,key])?!=1{return Ok(json!({"approval":approved}))}
+        if db.execute("UPDATE calls SET status='dialing' WHERE id=? AND approval_id=? AND status='awaiting_approval'",params![cid,key])?!=1{agent::expired(&approved)?;return Ok(json!({"approval":approved}))}
         one(&db, "SELECT * FROM calls WHERE id=?", cid)?
     };
     if let Some(r) = &a.reef {
@@ -412,5 +438,6 @@ pub async fn resolve(a: &App, key: &str, yes: bool) -> Result<V> {
             let _ = set_call(&app, txt(&call["id"]), "unknown", None);
         });
     }
+    agent::expired(&approved)?;
     Ok(json!({"approval":approved}))
 }

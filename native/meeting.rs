@@ -38,7 +38,10 @@ fn slots(v: &V) -> Vec<V> {
         .unwrap_or_else(|| vec![json!("내일 19:00-21:00")])
 }
 fn norm(s: &str) -> String {
-    s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+    s.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
 }
 fn strings(v: &V) -> Vec<String> {
     v.as_array()
@@ -186,7 +189,12 @@ pub async fn propose(a: &App, b: &V, checkpoint: Option<&V>) -> Result<V> {
         return Err(err(409, "약속 조건이 일치하지 않습니다."));
     }
     let kind = if counter { "counter" } else { "accept" };
-    let message: String = r["replyMessage"].as_str().unwrap_or_default().chars().take(300).collect();
+    let message: String = r["replyMessage"]
+        .as_str()
+        .unwrap_or_default()
+        .chars()
+        .take(300)
+        .collect();
     let reply = json!({"from":format!("{}의 Fin", txt(&p["name"])),"kind":kind,"message":message,"slot":slot,"venue":venue});
     save(
         a,
@@ -236,9 +244,12 @@ pub fn incoming(a: &App, h: &HeaderMap, op: &str, b: &V) -> Result<V> {
         .as_array()
         .ok_or_else(|| err(400, "가능 시간 필요"))?;
     let fixed = b["fixedSlot"].as_bool().unwrap_or(false);
-    let overlap = offered
-        .iter()
-        .find(|s| s.as_str().is_some_and(|s| mine.iter().any(|m| m.as_str().is_some_and(|m| norm(m) == norm(s)))));
+    let overlap = offered.iter().find(|s| {
+        s.as_str().is_some_and(|s| {
+            mine.iter()
+                .any(|m| m.as_str().is_some_and(|m| norm(m) == norm(s)))
+        })
+    });
     if (fixed || b.get("venue").is_some()) && overlap.is_none() || fixed && offered.len() != 1 {
         return Err(err(409, "가능 시간이 겹치지 않습니다."));
     }
@@ -252,7 +263,11 @@ pub fn incoming(a: &App, h: &HeaderMap, op: &str, b: &V) -> Result<V> {
     } else {
         let mine_c = {
             let c = strings(&v["preferredCuisines"]);
-            if c.is_empty() { vec!["일식".to_owned(), "한식".to_owned()] } else { c }
+            if c.is_empty() {
+                vec!["일식".to_owned(), "한식".to_owned()]
+            } else {
+                c
+            }
         };
         let theirs = strings(&b["preferredCuisines"]);
         let cuisine = theirs
@@ -283,7 +298,10 @@ pub fn incoming(a: &App, h: &HeaderMap, op: &str, b: &V) -> Result<V> {
     let message = if agreed {
         "가능한 시간입니다. 양쪽 승인을 기다립니다.".to_owned()
     } else {
-        format!("{owner}님의 핀입니다! 제안하신 시간은 어려워 \"{}\" + \"{venue}\"로 역제안드립니다.", txt(slot))
+        format!(
+            "{owner}님의 핀입니다! 제안하신 시간은 어려워 \"{}\" + \"{venue}\"로 역제안드립니다.",
+            txt(slot)
+        )
     };
     let sid = if let Some(s) = existing.first() {
         if s["topic"] != topic || s["proposedSlot"] != *slot || s["proposedVenue"] != venue {
@@ -302,7 +320,9 @@ pub fn incoming(a: &App, h: &HeaderMap, op: &str, b: &V) -> Result<V> {
             venue,
             None,
             &sid,
-            Some(json!({"from":format!("{owner}의 Fin"),"kind":if agreed{"accept"}else{"counter"},"message":message,"slot":slot,"venue":venue})),
+            Some(
+                json!({"from":format!("{owner}의 Fin"),"kind":if agreed{"accept"}else{"counter"},"message":message,"slot":slot,"venue":venue}),
+            ),
         )?;
         sid
     };
@@ -358,7 +378,7 @@ fn apply(a: &App, key: &str, decision: &str) -> Result<(V, V)> {
 pub async fn sync(a: &App, key: &str) -> Result<V> {
     let (s, p) = apply(a, key, "pending")?;
     let (_, http) = peer_request(a, req(&s, "peerId")?, "decision")?;
-    let body = json!({"sessionId":req(&p["details"],"peerSessionId")?,"peerSessionId":key,"fromName":a.v()?["ownerName"],"decision":p["status"]});
+    let body = json!({"sessionId":req(&p["details"],"peerSessionId")?,"peerSessionId":key,"fromName":a.v()?["ownerName"],"decision":if matches!(txt(&p["status"]),"approved"|"rejected"){p["status"].clone()}else{json!("pending")}});
     let response = http
         .json(&body)
         .send()
@@ -409,7 +429,10 @@ mod tests {
     }
     fn headers(secret: &str) -> HeaderMap {
         let mut h = HeaderMap::new();
-        h.insert("x-fin-a2a-secret-base64", STANDARD.encode(secret).parse().unwrap());
+        h.insert(
+            "x-fin-a2a-secret-base64",
+            STANDARD.encode(secret).parse().unwrap(),
+        );
         h
     }
     fn negotiate(a: &App, secret: &str, body: V) -> Result<V> {
@@ -431,7 +454,12 @@ mod tests {
         let a = setup(dir.path(), &["내일 19:00-21:00", "토요일 12:00"]);
         // Whitespace and case are ignored when matching, and the offered text is echoed back
         // unchanged (as in the Bun server) so the proposer can verify it against its own offer.
-        let r = negotiate(&a, SECRET, offer(json!(["금요일 18:00", "  토요일   12:00 "]))).unwrap();
+        let r = negotiate(
+            &a,
+            SECRET,
+            offer(json!(["금요일 18:00", "  토요일   12:00 "])),
+        )
+        .unwrap();
         assert_eq!(r["status"], "agreed");
         assert_eq!(r["matchedSlot"], "  토요일   12:00 ");
         let s = session(&a, txt(&r["sessionId"]));
@@ -474,7 +502,10 @@ mod tests {
         let mut many = offer(json!(["내일 19:00-21:00", "금요일 18:00"]));
         many["fixedSlot"] = json!(true);
         assert_eq!(code(negotiate(&a, SECRET, many).unwrap_err()), 409);
-        let n: i64 = a.db().query_row("SELECT count(*) FROM a2a_sessions", [], |r| r.get(0)).unwrap();
+        let n: i64 = a
+            .db()
+            .query_row("SELECT count(*) FROM a2a_sessions", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(n, 0);
     }
 
@@ -487,7 +518,10 @@ mod tests {
         let again = negotiate(&a, SECRET, body.clone()).unwrap();
         assert_eq!(first["sessionId"], again["sessionId"]);
         assert_eq!(again["status"], "counter");
-        let n: i64 = a.db().query_row("SELECT count(*) FROM a2a_sessions", [], |r| r.get(0)).unwrap();
+        let n: i64 = a
+            .db()
+            .query_row("SELECT count(*) FROM a2a_sessions", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(n, 1);
         let mut changed = body;
         changed["topic"] = json!("다른 약속");
@@ -499,12 +533,21 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let a = setup(dir.path(), &["내일 19:00-21:00"]);
         let body = offer(json!(["내일 19:00-21:00"]));
-        assert_eq!(code(negotiate(&a, "tampered-key", body.clone()).unwrap_err()), 401);
-        assert_eq!(code(incoming(&a, &HeaderMap::new(), "negotiate", &body).unwrap_err()), 401);
+        assert_eq!(
+            code(negotiate(&a, "tampered-key", body.clone()).unwrap_err()),
+            401
+        );
+        assert_eq!(
+            code(incoming(&a, &HeaderMap::new(), "negotiate", &body).unwrap_err()),
+            401
+        );
         let mut stranger = body;
         stranger["fromName"] = json!("낯선 사람");
         assert_eq!(code(negotiate(&a, SECRET, stranger).unwrap_err()), 401);
-        let n: i64 = a.db().query_row("SELECT count(*) FROM a2a_sessions", [], |r| r.get(0)).unwrap();
+        let n: i64 = a
+            .db()
+            .query_row("SELECT count(*) FROM a2a_sessions", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(n, 0);
     }
 
@@ -527,11 +570,20 @@ mod tests {
         decide("approved").unwrap();
         assert_eq!(session(&a, &sid)["status"], "awaiting_approval");
         // A decision for another remote session id is not accepted.
-        let wrong = incoming(&a, &headers(SECRET), "decision",
-            &json!({"fromName":"수진","sessionId":sid,"peerSessionId":"other","decision":"approved"}));
+        let wrong = incoming(
+            &a,
+            &headers(SECRET),
+            "decision",
+            &json!({"fromName":"수진","sessionId":sid,"peerSessionId":"other","decision":"approved"}),
+        );
         assert_eq!(code(wrong.unwrap_err()), 404);
         // Our owner approves as well: now it is confirmed.
-        a.db().execute("UPDATE approvals SET status='approved',resolved_at=? WHERE id=?", params![now(), approval]).unwrap();
+        a.db()
+            .execute(
+                "UPDATE approvals SET status='approved',resolved_at=? WHERE id=?",
+                params![now(), approval],
+            )
+            .unwrap();
         decide("approved").unwrap();
         assert_eq!(session(&a, &sid)["status"], "confirmed");
 
@@ -566,8 +618,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let a = setup(dir.path(), &["내일 19:00-21:00"]);
         let url = stub_peer(counter_reply()).await;
-        a.db().execute("UPDATE a2a_peers SET endpoint_url=? WHERE id='peer_1'", [&url]).unwrap();
-        let r = propose(&a, &json!({"peerId":"peer_1","topic":"저녁 약속"}), None).await.unwrap();
+        a.db()
+            .execute(
+                "UPDATE a2a_peers SET endpoint_url=? WHERE id='peer_1'",
+                [&url],
+            )
+            .unwrap();
+        let r = propose(&a, &json!({"peerId":"peer_1","topic":"저녁 약속"}), None)
+            .await
+            .unwrap();
         assert_eq!(r["session"]["status"], "awaiting_approval");
         assert_eq!(r["session"]["proposedSlot"], "토요일 15:00");
         assert_eq!(r["session"]["turns"][1]["kind"], "counter");
@@ -578,17 +637,35 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let a = setup(dir.path(), &["내일 19:00-21:00"]);
         let url = stub_peer(counter_reply()).await;
-        a.db().execute("UPDATE a2a_peers SET endpoint_url=? WHERE id='peer_1'", [&url]).unwrap();
-        let fixed = propose(&a, &json!({"peerId":"peer_1","topic":"저녁 약속","slot":"내일 19:00-21:00"}), None).await;
+        a.db()
+            .execute(
+                "UPDATE a2a_peers SET endpoint_url=? WHERE id='peer_1'",
+                [&url],
+            )
+            .unwrap();
+        let fixed = propose(
+            &a,
+            &json!({"peerId":"peer_1","topic":"저녁 약속","slot":"내일 19:00-21:00"}),
+            None,
+        )
+        .await;
         assert_eq!(code(fixed.unwrap_err()), 409);
         // An "agreed" reply must be one of the slots we offered.
         let mut sneaky = counter_reply();
         sneaky["status"] = json!("agreed");
         let url = stub_peer(sneaky).await;
-        a.db().execute("UPDATE a2a_peers SET endpoint_url=? WHERE id='peer_1'", [&url]).unwrap();
+        a.db()
+            .execute(
+                "UPDATE a2a_peers SET endpoint_url=? WHERE id='peer_1'",
+                [&url],
+            )
+            .unwrap();
         let r = propose(&a, &json!({"peerId":"peer_1","topic":"저녁 약속"}), None).await;
         assert_eq!(code(r.unwrap_err()), 409);
-        let n: i64 = a.db().query_row("SELECT count(*) FROM a2a_sessions", [], |r| r.get(0)).unwrap();
+        let n: i64 = a
+            .db()
+            .query_row("SELECT count(*) FROM a2a_sessions", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(n, 0);
     }
 }

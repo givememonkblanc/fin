@@ -15,7 +15,8 @@ const MAX_REDIRECTS: usize = 3;
 const HOUR_MS: i64 = 3_600_000;
 const DAY_MS: i64 = 24 * HOUR_MS;
 
-static CACHE: LazyLock<Mutex<HashMap<String, (Instant, Arc<String>)>>> = LazyLock::new(Default::default);
+static CACHE: LazyLock<Mutex<HashMap<String, (Instant, Arc<String>)>>> =
+    LazyLock::new(Default::default);
 static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
     let builder = reqwest::Client::builder()
         .timeout(Duration::from_secs(FETCH_SECONDS))
@@ -67,8 +68,17 @@ fn unescape(s: &str) -> String {
         .to_owned()
 }
 fn time_label(ms: i64) -> String {
-    let d = Local.timestamp_millis_opt(ms).earliest().unwrap_or_default();
-    format!("{}/{} {:02}:{:02}", d.month(), d.day(), d.hour(), d.minute())
+    let d = Local
+        .timestamp_millis_opt(ms)
+        .earliest()
+        .unwrap_or_default();
+    format!(
+        "{}/{} {:02}:{:02}",
+        d.month(),
+        d.day(),
+        d.hour(),
+        d.minute()
+    )
 }
 /// Events that end after `now_ms` and start within `horizon_days`, sorted by start.
 pub fn parse(ics: &str, now_ms: i64, horizon_days: i64) -> Vec<V> {
@@ -81,7 +91,8 @@ pub fn parse(ics: &str, now_ms: i64, horizon_days: i64) -> Vec<V> {
     for raw in unfolded.split('\n') {
         let line = raw.trim();
         if line == "BEGIN:VEVENT" {
-            (inside, summary, location, start, end) = (true, String::new(), String::new(), None, None);
+            (inside, summary, location, start, end) =
+                (true, String::new(), String::new(), None, None);
             continue;
         }
         if line == "END:VEVENT" && inside {
@@ -89,7 +100,8 @@ pub fn parse(ics: &str, now_ms: i64, horizon_days: i64) -> Vec<V> {
             if let (false, Some(s)) = (summary.is_empty(), start) {
                 let e = end.unwrap_or(s + HOUR_MS);
                 if e >= now_ms && s <= window_end {
-                    let mut item = json!({"summary":summary,"startMs":s,"endMs":e,"timeLabel":time_label(s)});
+                    let mut item =
+                        json!({"summary":summary,"startMs":s,"endMs":e,"timeLabel":time_label(s)});
                     if !location.is_empty() {
                         item["location"] = json!(location);
                     }
@@ -101,7 +113,9 @@ pub fn parse(ics: &str, now_ms: i64, horizon_days: i64) -> Vec<V> {
         if !inside {
             continue;
         }
-        let Some(colon) = line.find(':') else { continue };
+        let Some(colon) = line.find(':') else {
+            continue;
+        };
         let key = line[..colon].to_uppercase();
         let key = key.split(';').next().unwrap_or("");
         let value = unescape(&line[colon + 1..]);
@@ -130,14 +144,24 @@ async fn download(url: &str) -> Result<String> {
             .send()
             .await?;
         if res.status().is_redirection() {
-            let to = res.headers().get("location").and_then(|h| h.to_str().ok()).unwrap_or("");
+            let to = res
+                .headers()
+                .get("location")
+                .and_then(|h| h.to_str().ok())
+                .unwrap_or("");
             let next = web_url(url.join(to)?.as_str())?;
-            anyhow::ensure!(!(url.scheme() == "https" && next.scheme() == "http"), "downgrade");
+            anyhow::ensure!(
+                !(url.scheme() == "https" && next.scheme() == "http"),
+                "downgrade"
+            );
             url = next;
             continue;
         }
         anyhow::ensure!(res.status().is_success(), "Calendar HTTP {}", res.status());
-        anyhow::ensure!(res.content_length().is_none_or(|n| n <= MAX_BYTES as u64), "too large");
+        anyhow::ensure!(
+            res.content_length().is_none_or(|n| n <= MAX_BYTES as u64),
+            "too large"
+        );
         let mut body = Vec::new();
         while let Some(chunk) = res.chunk().await? {
             anyhow::ensure!(body.len() + chunk.len() <= MAX_BYTES, "too large");
@@ -157,12 +181,18 @@ async fn raw(source: &str) -> Result<Arc<String>> {
         return Ok(hit);
     }
     let text = Arc::new(download(source).await?);
-    CACHE.lock().unwrap().insert(source.into(), (Instant::now(), text.clone()));
+    CACHE
+        .lock()
+        .unwrap()
+        .insert(source.into(), (Instant::now(), text.clone()));
     Ok(text)
 }
 fn read_file(path: &str) -> Result<String> {
     let meta = std::fs::metadata(path)?;
-    anyhow::ensure!(meta.is_file() && meta.len() <= MAX_BYTES as u64, "not a small file");
+    anyhow::ensure!(
+        meta.is_file() && meta.len() <= MAX_BYTES as u64,
+        "not a small file"
+    );
     Ok(String::from_utf8_lossy(&std::fs::read(path)?).into_owned())
 }
 /// Events from `source` (URL or file path). Any failure yields an empty list, like the TS server.
@@ -176,7 +206,8 @@ pub async fn fetch(source: &str, now_ms: i64, horizon_days: i64) -> Vec<V> {
     } else {
         read_file(source)
     };
-    text.map(|t| parse(&t, now_ms, horizon_days)).unwrap_or_default()
+    text.map(|t| parse(&t, now_ms, horizon_days))
+        .unwrap_or_default()
 }
 /// Next five events for the briefing, from the already downloaded feed (never waits on the network).
 pub fn upcoming(v: &V) -> Vec<V> {
@@ -202,7 +233,10 @@ pub async fn prime(v: &V) {
 /// Downloads the feed in the background when the cache is stale, then tells the UI to reload.
 pub fn refresh(a: &App, v: &V) {
     let source = txt(&v["calendarIcsUrl"]).trim().to_owned();
-    if !is_remote(&source) || cached(&source).is_some() || tokio::runtime::Handle::try_current().is_err() {
+    if !is_remote(&source)
+        || cached(&source).is_some()
+        || tokio::runtime::Handle::try_current().is_err()
+    {
         return;
     }
     if !FETCHING.lock().unwrap().insert(source.clone()) {
@@ -220,20 +254,29 @@ pub fn refresh(a: &App, v: &V) {
 
 /// Lunch and dinner slots over the next three days that do not overlap any event.
 pub fn free_slots(events: &[V], now_ms: i64) -> Vec<String> {
-    let today = Local.timestamp_millis_opt(now_ms).earliest().unwrap_or_default().date_naive();
+    let today = Local
+        .timestamp_millis_opt(now_ms)
+        .earliest()
+        .unwrap_or_default()
+        .date_naive();
     let labels = ["오늘", "내일", "모레"];
     let windows = [("12:00-14:00", 12, 14), ("19:00-21:30", 19, 21)];
     let mut slots = vec![];
     for (offset, label) in labels.iter().enumerate() {
-        let Some(day) = today.checked_add_days(chrono::Days::new(offset as u64)) else { continue };
+        let Some(day) = today.checked_add_days(chrono::Days::new(offset as u64)) else {
+            continue;
+        };
         for (range, from, to) in windows {
             let at = |h: u32, m: u32| local_ms(day.year(), day.month(), day.day(), h, m, 0);
-            let (Some(start), Some(end)) = (at(from, 0), at(to, 30)) else { continue };
+            let (Some(start), Some(end)) = (at(from, 0), at(to, 30)) else {
+                continue;
+            };
             if start < now_ms + 30 * 60_000 {
                 continue;
             }
             let busy = events.iter().any(|e| {
-                e["startMs"].as_i64().is_some_and(|s| s < end) && e["endMs"].as_i64().is_some_and(|x| x > start)
+                e["startMs"].as_i64().is_some_and(|s| s < end)
+                    && e["endMs"].as_i64().is_some_and(|x| x > start)
             });
             if !busy {
                 slots.push(format!("{label} {range}"));
@@ -297,7 +340,10 @@ mod tests {
             "BEGIN:VEVENT\r\nDTSTART:20301110T100000Z\r\nEND:VEVENT\r\n",
         ));
         let events = parse(&ics, now, 7);
-        let names: Vec<_> = events.iter().map(|e| txt(&e["summary"]).to_owned()).collect();
+        let names: Vec<_> = events
+            .iter()
+            .map(|e| txt(&e["summary"]).to_owned())
+            .collect();
         assert_eq!(names, ["Lunch", "Team   sync, weeklyLONG", "Holiday"]);
         assert_eq!(events[0]["startMs"], ms(2030, 11, 9, 12, 0));
         assert_eq!(events[0]["endMs"], ms(2030, 11, 9, 13, 0));
@@ -305,7 +351,10 @@ mod tests {
         assert!(events[0].get("location").is_none());
         let team = &events[1];
         assert_eq!(team["location"], "Room 4; east");
-        let start = Utc.with_ymd_and_hms(2030, 11, 10, 10, 0, 0).unwrap().timestamp_millis();
+        let start = Utc
+            .with_ymd_and_hms(2030, 11, 10, 10, 0, 0)
+            .unwrap()
+            .timestamp_millis();
         assert_eq!(team["startMs"], start);
         assert_eq!(team["endMs"], start + HOUR_MS);
         assert_eq!(events[2]["startMs"], ms(2030, 11, 11, 9, 0));
@@ -318,7 +367,10 @@ mod tests {
              BEGIN:VEVENT\r\nSUMMARY:Edge\r\nDTSTART:20301116T120000\r\nEND:VEVENT\r\n\
              BEGIN:VEVENT\r\nSUMMARY:Past\r\nDTSTART:20301109T100000\r\nDTEND:20301109T115959\r\nEND:VEVENT\r\n"
         ));
-        let names: Vec<_> = parse(&ics, now, 7).iter().map(|e| txt(&e["summary"]).to_owned()).collect();
+        let names: Vec<_> = parse(&ics, now, 7)
+            .iter()
+            .map(|e| txt(&e["summary"]).to_owned())
+            .collect();
         assert_eq!(names, ["Ends now", "Edge"]);
     }
     #[test]
@@ -348,7 +400,10 @@ mod tests {
         assert_eq!(all.len(), 5);
         assert_eq!(all[0], "오늘 19:00-21:30");
         assert_eq!(all.last().unwrap(), "모레 19:00-21:30");
-        let busy = [ev(ms(2030, 11, 10, 13, 59), ms(2030, 11, 10, 14, 30)), ev(ms(2030, 11, 9, 21, 30), ms(2030, 11, 9, 22, 0))];
+        let busy = [
+            ev(ms(2030, 11, 10, 13, 59), ms(2030, 11, 10, 14, 30)),
+            ev(ms(2030, 11, 9, 21, 30), ms(2030, 11, 9, 22, 0)),
+        ];
         let slots = free_slots(&busy, now);
         assert!(!slots.contains(&"내일 12:00-14:00".to_owned()));
         // Touching the 21:30 end of tonight's window does not make it busy.
@@ -358,9 +413,15 @@ mod tests {
     }
     #[tokio::test]
     async fn downloads_a_feed_and_serves_it_from_cache() {
-                let now = Utc::now().timestamp_millis();
+        let now = Utc::now().timestamp_millis();
         let day = Utc::now().format("%Y%m%d").to_string();
-        let base = serve(feed(&format!("BEGIN:VEVENT\r\nSUMMARY:Standup\r\nDTSTART:{day}T230000Z\r\nEND:VEVENT\r\n")).into_bytes()).await;
+        let base = serve(
+            feed(&format!(
+                "BEGIN:VEVENT\r\nSUMMARY:Standup\r\nDTSTART:{day}T230000Z\r\nEND:VEVENT\r\n"
+            ))
+            .into_bytes(),
+        )
+        .await;
         let url = format!("{base}/cal.ics");
         assert_eq!(fetch(&url, now, 7).await.len(), 1);
         let v = json!({"calendarIcsUrl":url});
@@ -377,10 +438,18 @@ mod tests {
         let now = Utc::now().timestamp_millis();
         let huge = serve(vec![b'x'; MAX_BYTES + 1]).await;
         assert!(fetch(&format!("{huge}/cal.ics"), now, 7).await.is_empty());
-        assert!(fetch(&format!("{huge}/missing.ics"), now, 7).await.is_empty());
+        assert!(
+            fetch(&format!("{huge}/missing.ics"), now, 7)
+                .await
+                .is_empty()
+        );
         assert!(fetch("ftp://example.com/a.ics", now, 7).await.is_empty());
         assert!(fetch("   ", now, 7).await.is_empty());
-        assert!(fetch("http://user:pw@127.0.0.1:1/a.ics", now, 7).await.is_empty());
+        assert!(
+            fetch("http://user:pw@127.0.0.1:1/a.ics", now, 7)
+                .await
+                .is_empty()
+        );
         assert!(fetch(dir.path().to_str().unwrap(), now, 7).await.is_empty());
         let big = dir.path().join("big.ics");
         std::fs::write(&big, vec![b'x'; MAX_BYTES + 1]).unwrap();
@@ -391,21 +460,44 @@ mod tests {
         let merged = merge_slots(&v, vec![json!("a")]).await;
         assert_eq!(merged.last().unwrap(), "a");
         assert!(merged.len() > 1);
-        assert_eq!(merge_slots(&json!({"calendarIcsUrl":""}), vec![json!("a")]).await, vec![json!("a")]);
+        assert_eq!(
+            merge_slots(&json!({"calendarIcsUrl":""}), vec![json!("a")]).await,
+            vec![json!("a")]
+        );
     }
     #[tokio::test]
     async fn reads_a_local_file_and_follows_https_safe_redirects_only() {
         let dir = tempfile::tempdir().unwrap();
         let now = ms(2030, 11, 9, 0, 0);
         let path = dir.path().join("me.ics");
-        std::fs::write(&path, feed("BEGIN:VEVENT\r\nSUMMARY:File\r\nDTSTART:20301110T100000Z\r\nEND:VEVENT\r\n")).unwrap();
+        std::fs::write(
+            &path,
+            feed("BEGIN:VEVENT\r\nSUMMARY:File\r\nDTSTART:20301110T100000Z\r\nEND:VEVENT\r\n"),
+        )
+        .unwrap();
         assert_eq!(fetch(path.to_str().unwrap(), now, 7).await.len(), 1);
-        let body = feed("BEGIN:VEVENT\r\nSUMMARY:Hop\r\nDTSTART:20301110T100000Z\r\nEND:VEVENT\r\n");
+        let body =
+            feed("BEGIN:VEVENT\r\nSUMMARY:Hop\r\nDTSTART:20301110T100000Z\r\nEND:VEVENT\r\n");
         let router = Router::new()
-            .route("/final.ics", get(move || { let b = body.clone(); async move { b } }))
-            .route("/hop", get(|| async { (StatusCode::FOUND, [("location", "/final.ics")]) }))
-            .route("/loop", get(|| async { (StatusCode::FOUND, [("location", "/loop")]) }))
-            .route("/bad", get(|| async { (StatusCode::FOUND, [("location", "ftp://example.com/x")]) }));
+            .route(
+                "/final.ics",
+                get(move || {
+                    let b = body.clone();
+                    async move { b }
+                }),
+            )
+            .route(
+                "/hop",
+                get(|| async { (StatusCode::FOUND, [("location", "/final.ics")]) }),
+            )
+            .route(
+                "/loop",
+                get(|| async { (StatusCode::FOUND, [("location", "/loop")]) }),
+            )
+            .route(
+                "/bad",
+                get(|| async { (StatusCode::FOUND, [("location", "ftp://example.com/x")]) }),
+            );
         let base = serve_test(router).await;
         assert_eq!(fetch(&format!("{base}/hop"), now, 7).await.len(), 1);
         assert!(fetch(&format!("{base}/loop"), now, 7).await.is_empty());

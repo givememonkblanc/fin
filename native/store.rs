@@ -83,8 +83,24 @@ pub fn open(dir: &Path) -> Result<Connection> {
  CREATE INDEX IF NOT EXISTS message_booking ON messages(json_extract(booking_json,'$.sessionId'));
  INSERT OR IGNORE INTO threads VALUES ('default','핀과 시작하기','idle',0,0);
  COMMIT;")?;
-    db.execute("UPDATE approvals SET status='rejected',resolved_at=?1,resolution_note='서버가 재시작되어 승인 요청을 종료했습니다.' WHERE status='pending' AND category!='a2a_plan' AND id GLOB 'native_*'",[now()])?;
-    db.execute("UPDATE calls SET status='rejected',ended_at=? WHERE status='awaiting_approval' AND id GLOB 'native_*' AND approval_id IN (SELECT id FROM approvals WHERE status='rejected')",[now()])?;
+    {
+        let stale: Vec<(String, String)> = {
+            let mut q = db.prepare("SELECT COALESCE(thread_id,''),title FROM approvals WHERE status='pending' AND category!='a2a_plan' AND id GLOB 'native_*'")?;
+            q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<Result<_, _>>()?
+        };
+        for (thread, title) in &stale {
+            audit(
+                &db,
+                thread,
+                title,
+                "expired",
+                "서버가 재시작되어 승인 요청을 종료 · 실행하지 않음",
+            )?;
+        }
+    }
+    db.execute("UPDATE approvals SET status='expired',resolved_at=?1,resolution_note='서버가 재시작되어 승인 요청을 종료했습니다.' WHERE status='pending' AND category!='a2a_plan' AND id GLOB 'native_*'",[now()])?;
+    db.execute("UPDATE calls SET status='rejected',ended_at=? WHERE status='awaiting_approval' AND id GLOB 'native_*' AND approval_id IN (SELECT id FROM approvals WHERE status IN ('rejected','expired'))",[now()])?;
     db.execute("UPDATE calls SET status='unknown' WHERE id GLOB 'native_*' AND status IN ('dialing','in_progress')",[])?;
     db.execute(r#"UPDATE messages SET content='서버가 재시작되어 실행 결과를 확인할 수 없어요.',steps_json='[{"id":"interrupted","tool":"manta_core","label":"실행 중단","status":"error"}]' WHERE id GLOB 'native_*' AND role='assistant' AND steps_json IS NULL AND thread_id IN (SELECT id FROM threads WHERE status IN ('running','waiting_approval'))"#,[])?;
     db.execute("UPDATE threads SET status='idle' WHERE status IN ('running','waiting_approval') AND id IN (SELECT thread_id FROM messages WHERE id GLOB 'native_*')",[])?;

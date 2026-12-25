@@ -90,7 +90,8 @@ impl Channel<'_> {
             let text = req(&u["message"], "text")?;
             if text == "/heartbeat" {
                 let hb = heartbeat::run_once(&self.a).await?;
-                self.send(&format!("💓 {}", txt(&hb["summary"])), None).await?;
+                self.send(&format!("💓 {}", txt(&hb["summary"])), None)
+                    .await?;
             } else if matches!(text, "/status" | "/briefing") {
                 let v = self.a.v()?;
                 let b = api::briefing(&self.a.db(), &v)?;

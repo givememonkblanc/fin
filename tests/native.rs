@@ -170,8 +170,8 @@ async fn approvals_are_single_use_and_bound_to_sender() {
         200,
     )
     .await;
-    let res = s.post(&path(&next), yes).await;
-    assert_eq!(res["approval"]["status"], "rejected");
+    let res = s.api(Method::POST, &path(&next), yes, 409).await;
+    assert!(res["error"].as_str().unwrap().contains("다시 요청"));
     assert_ne!(s.state().await["calls"][0]["status"], "completed");
 }
 #[tokio::test]
@@ -230,6 +230,42 @@ async fn assignment_replay_and_revision() {
 }
 #[cfg(unix)]
 #[tokio::test]
+async fn agent_runs_in_isolated_cwd_with_sandbox_flag() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempdir().unwrap();
+    let seen = d.path().join("seen.txt");
+    let bin = d.path().join("fake-manta");
+    std::fs::write(&bin, format!(r#"#!/bin/sh
+printf '%s\n%s\n%s\n' "$PWD" "$*" "$(ls -A)" > '{}'
+read -r init
+echo '{{"id":1,"result":{{}}}}'
+read -r new
+echo '{{"id":2,"result":{{"sessionId":"local"}}}}'
+read -r prompt
+echo '{{"method":"session/update","params":{{"sessionId":"local","update":{{"sessionUpdate":"agent_message_chunk","content":{{"text":"ok"}}}}}}}}'
+echo '{{"id":3,"result":{{"stopReason":"end_turn"}}}}'
+"#, seen.display())).unwrap();
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let data = d.path().join("data");
+    std::fs::create_dir(&data).unwrap();
+    let s = Server::start(&data, Some(&bin));
+    s.post("threads/default/send", json!({"text":"hi"})).await;
+    let out = std::fs::read_to_string(&seen).unwrap();
+    let mut lines = out.lines();
+    let cwd = lines.next().unwrap();
+    assert!(
+        !Path::new(cwd).starts_with(&data),
+        "cwd inside data dir: {cwd}"
+    );
+    assert!(lines.next().unwrap().contains("--sandbox auto"));
+    assert_eq!(
+        lines.next().unwrap_or(""),
+        "",
+        "cwd must be empty, found {out}"
+    );
+}
+
+#[tokio::test]
 async fn acp_process_reads_prior_turn_and_rejects_unconfirmed_effects() {
     use std::os::unix::fs::PermissionsExt;
     let d = tempdir().unwrap();
@@ -279,15 +315,85 @@ async fn restart_never_dispatches_an_unfinished_call() {
     let second = Server::start(d.path(), None);
     let id = pending["approval"]["id"].as_str().unwrap();
     let resolved = second
-        .post(
+        .api(
+            Method::POST,
             &format!("approvals/{id}/resolve"),
             json!({"decision":"approved"}),
+            409,
         )
         .await;
-    assert_eq!(resolved["approval"]["status"], "rejected");
-    assert_eq!(second.state().await["calls"][0]["status"], "rejected");
+    assert!(resolved["error"].as_str().unwrap().contains("다시 요청"));
+    let state = second.state().await;
+    assert_eq!(state["calls"][0]["status"], "rejected");
+    let approval = state["approvals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["id"] == id)
+        .unwrap()
+        .clone();
+    assert_eq!(approval["status"], "expired");
 }
 
+#[tokio::test]
+async fn late_approval_expires_and_is_audited_not_denied() {
+    let d = tempdir().unwrap();
+    let s = Server::start(d.path(), None);
+    let call = s
+        .post(
+            "calls",
+            json!({"calleeName":"테스트","phoneNumber":"0000000000","goal":"모의 문의"}),
+        )
+        .await;
+    let id = call["approval"]["id"].as_str().unwrap().to_string();
+    rusqlite::Connection::open(d.path().join("fin.db"))
+        .unwrap()
+        .execute(
+            "UPDATE approvals SET created_at=created_at-1000000 WHERE id=?",
+            [&id],
+        )
+        .unwrap();
+    let r = s
+        .api(
+            Method::POST,
+            &format!("approvals/{id}/resolve"),
+            json!({"decision":"approved"}),
+            409,
+        )
+        .await;
+    assert!(r["error"].as_str().unwrap().contains("다시 요청"));
+    let state = s.state().await;
+    let a = state["approvals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["id"] == id.as_str())
+        .unwrap();
+    assert_eq!(a["status"], "expired");
+    assert_ne!(state["calls"][0]["status"], "completed");
+    let audit = state["auditLog"].as_array().unwrap();
+    assert!(audit.iter().any(|x| x["decision"] == "expired"));
+    assert!(
+        !audit
+            .iter()
+            .any(|x| x["decision"] == "allow" || x["decision"] == "deny")
+    );
+    // An explicit refusal is still a refusal.
+    let c2 = s
+        .post(
+            "calls",
+            json!({"calleeName":"테스트2","phoneNumber":"0000000001","goal":"모의 문의2"}),
+        )
+        .await;
+    let id2 = c2["approval"]["id"].as_str().unwrap();
+    let r2 = s
+        .post(
+            &format!("approvals/{id2}/resolve"),
+            json!({"decision":"rejected"}),
+        )
+        .await;
+    assert_eq!(r2["approval"]["status"], "rejected");
+}
 #[tokio::test]
 async fn unsupported_services_are_explicit() {
     let d = tempdir().unwrap();
@@ -630,17 +736,20 @@ async fn acp_lookup_continues_once_only_with_clean_evidence() {
             &bin,
             r#"#!/bin/sh
 set -eu
+D='__D__'
+cd "$(dirname "$0")"
 read -r init
 echo '{"id":1,"result":{}}'
 read -r new
-readfile=turn1
-if test -f turn1; then readfile=turn2; fi
+readfile="$D/turn1"
+if test -f "$D/turn1"; then readfile="$D/turn2"; fi
 printf '%s' "$new" > "$readfile"
 echo '{"id":2,"result":{"sessionId":"test"}}'
 read -r prompt
 while ! test -f "$readfile.done"; do /bin/sleep 0.03; done
 /bin/cat "$readfile.done"
-"#,
+"#
+            .replace("__D__", dir.to_str().unwrap()),
         )
         .unwrap();
         fs::set_permissions(&bin, fs::Permissions::from_mode(0o700)).unwrap();
@@ -778,4 +887,55 @@ echo '{"id":3,"result":{"stopReason":"end_turn"}}'
         std::fs::read_to_string(dir.path().join("fake.log")).unwrap(),
         "run\n"
     );
+}
+
+#[tokio::test]
+async fn rejects_foreign_host_and_origin_and_serves_public_card() {
+    let d = tempdir().unwrap();
+    let s = Server::start(d.path(), None);
+    let get = |path: &str| s.http.get(format!("{}{path}", s.url));
+    assert_eq!(
+        get("/api/audit")
+            .bearer_auth(TOKEN)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(
+        get("/api/audit")
+            .bearer_auth(TOKEN)
+            .header("host", "evil.com")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    assert_eq!(
+        get(&format!("/api/audit?token={TOKEN}"))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    let card = get("/api/a2a/card").send().await.unwrap();
+    assert_eq!(card.status(), 200);
+    let card: V = card.json().await.unwrap();
+    assert_eq!(card["protocol"], "fin-a2a/v1");
+    assert!(card.to_string().find(TOKEN).is_none());
+    // websocket upgrade from a foreign origin is refused, same origin passes the check
+    let ws = |origin: &str| {
+        get(&format!("/ws?token={TOKEN}"))
+            .header("connection", "upgrade")
+            .header("upgrade", "websocket")
+            .header("sec-websocket-version", "13")
+            .header("sec-websocket-key", "AAAAAAAAAAAAAAAAAAAAAA==")
+            .header("origin", origin.to_string())
+    };
+    assert_eq!(ws("http://evil.com").send().await.unwrap().status(), 403);
+    let own = s.url.clone();
+    assert_eq!(ws(&own).send().await.unwrap().status(), 101);
 }

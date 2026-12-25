@@ -18,10 +18,12 @@ jobs:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/checkout@v4
-        with: { repository: givememonkblanc/manta, ref: main, path: manta-cli, persist-credentials: false }
+        # Pinned so a release is reproducible. Bump deliberately when Fin supports a newer Manta.
+        with: { repository: givememonkblanc/manta, ref: f2be42e29e646cfe0b538ecee50e049cb3a5deb2, path: manta-cli, persist-credentials: false }
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run build
+      - run: cargo test --locked
       - run: cargo build --release --locked --bin fin
       - run: cargo build --release -p rustcode-cli
         working-directory: manta-cli
@@ -32,7 +34,16 @@ jobs:
           mkdir -p "dist-pkg/$pkg"
           cp target/release/fin "dist-pkg/$pkg/fin"
           cp manta-cli/target/release/rustcode "dist-pkg/$pkg/manta"
-          cp LICENSE README.md "dist-pkg/$pkg/"
+          cp LICENSE NOTICE README.md "dist-pkg/$pkg/"
+          cp manta-cli/LICENSE "dist-pkg/$pkg/LICENSE-manta"
+          # Third-party crate list (name, version, SPDX expression, source) for notice obligations.
+          cargo metadata --locked --format-version 1 | python3 -c '
+          import json,sys
+          m=json.load(sys.stdin)
+          rows=sorted((p["name"],p["version"],p.get("license") or "UNKNOWN",p.get("repository") or "") for p in m["packages"] if p["source"])
+          print("Fin bundles the following Rust crates. See each project for its full license text.\n")
+          for r in rows: print("%s %s  %s  %s"%r)
+          ' > "dist-pkg/$pkg/THIRD_PARTY_LICENSES.txt"
           cat > "dist-pkg/$pkg/run-fin.sh" <<'SH'
           #!/bin/sh
           # Starts Fin with the bundled Manta CLI. Open http://127.0.0.1:7900

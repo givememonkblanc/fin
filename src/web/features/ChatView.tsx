@@ -533,7 +533,7 @@ function MuseApprovalCard({
         </div>
         {!isPending && (
           <span className={`fin-pill ${approval.status === "approved" ? "ok" : ""}`}>
-            {approval.status === "approved" ? "허용됨" : approval.status === "rejected" ? "거부됨" : approval.status}
+            {approval.status === "approved" ? "허용됨" : approval.status === "rejected" ? "거부됨" : approval.status === "expired" ? "만료됨" : approval.status}
           </span>
         )}
       </div>

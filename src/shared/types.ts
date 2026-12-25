@@ -1,4 +1,4 @@
-export type ApprovalStatus = "pending" | "approved" | "rejected" | "takeover";
+export type ApprovalStatus = "pending" | "approved" | "rejected" | "expired" | "takeover";
 export type ApprovalCategory =
   | "payment"
   | "booking"

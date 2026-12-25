@@ -9,8 +9,8 @@ mod jobs;
 mod meeting;
 mod places;
 mod reef;
-mod setup;
 mod services;
+mod setup;
 mod store;
 mod team;
 mod telegram;
@@ -148,6 +148,47 @@ fn authorized(a: &App, h: &HeaderMap, q: &Q) -> bool {
         .iter()
         .any(|s| bool::from(a.token.as_bytes().ct_eq(s.as_bytes())))
 }
+fn host_of(url: &str) -> String {
+    let rest = url.split("://").nth(1).unwrap_or(url);
+    let auth = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let auth = auth.rsplit('@').next().unwrap_or("");
+    if let Some(v6) = auth.strip_prefix('[') {
+        return format!("[{}]", v6.split(']').next().unwrap_or("")).to_ascii_lowercase();
+    }
+    auth.split(':').next().unwrap_or("").to_ascii_lowercase()
+}
+// Rejects DNS-rebinding and cross-site requests: the Host header must name this server.
+fn host_allowed(a: &App, h: &HeaderMap) -> bool {
+    let Some(host) = h.get("host").and_then(|v| v.to_str().ok()) else {
+        return false;
+    };
+    let host = host_of(host);
+    if matches!(host.as_str(), "localhost" | "127.0.0.1" | "[::1]") || host == host_of(&a.base) {
+        return true;
+    }
+    let mut ok = env("FIN_HOST")
+        .map(|v| v.to_ascii_lowercase())
+        .is_some_and(|v| v == host && !matches!(v.as_str(), "0.0.0.0" | "::" | "[::]"));
+    ok |= env("FIN_ALLOWED_HOSTS").is_some_and(|l| {
+        l.split(',')
+            .any(|x| !x.trim().is_empty() && x.trim().to_ascii_lowercase() == host)
+    });
+    if !ok && let Ok(v) = a.v() {
+        let u = txt(&v["publicBaseUrl"]);
+        ok = !u.is_empty() && host_of(u) == host;
+    }
+    ok
+}
+fn origin_ok(a: &App, h: &HeaderMap) -> bool {
+    match h.get("origin").and_then(|v| v.to_str().ok()) {
+        None => true,
+        Some(o) => {
+            let want = h.get("host").and_then(|v| v.to_str().ok()).unwrap_or("");
+            let got = o.split("://").nth(1).unwrap_or("").to_ascii_lowercase();
+            host_allowed(a, h) && got == want.to_ascii_lowercase()
+        }
+    }
+}
 async fn socket(
     State(a): State<App>,
     headers: HeaderMap,
@@ -156,6 +197,9 @@ async fn socket(
 ) -> Response {
     if !authorized(&a, &headers, &q) {
         return StatusCode::UNAUTHORIZED.into_response();
+    }
+    if !host_allowed(&a, &headers) || !origin_ok(&a, &headers) {
+        return StatusCode::FORBIDDEN.into_response();
     }
     let mut rx = a.events.subscribe();
     ws.on_upgrade(move |mut sock| async move{
@@ -175,8 +219,29 @@ async fn api_handler(
 ) -> Response {
     let path = uri.path().strip_prefix("/api/").unwrap_or("");
     let peer = method == Method::POST && matches!(path, "a2a/negotiate" | "a2a/decision");
-    if !peer && !authorized(&a, &h, &q) {
-        return response(Err(err(401, "Unauthorized")));
+    let card = method == Method::GET && path == "a2a/card";
+    if card {
+        let v = match a.v() {
+            Ok(v) => v,
+            Err(e) => return response(Err(e)),
+        };
+        let url = if txt(&v["publicBaseUrl"]).is_empty() {
+            a.base.clone()
+        } else {
+            txt(&v["publicBaseUrl"]).to_string()
+        };
+        return response(Ok(
+            json!({"name":v["ownerName"],"endpointUrl":url,"protocol":"fin-a2a/v1"}),
+        ));
+    }
+    if !peer {
+        // Bearer header only: tokens in the query string end up in logs and referrers.
+        if !authorized(&a, &h, &Q::new()) {
+            return response(Err(err(401, "Unauthorized")));
+        }
+        if !host_allowed(&a, &h) {
+            return response(Err(err(403, "Forbidden host")));
+        }
     }
     let b = if body.is_empty() {
         json!({})

@@ -16,9 +16,7 @@ static RUN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn state() -> &'static StdMutex<V> {
     static STATE: OnceLock<StdMutex<V>> = OnceLock::new();
-    STATE.get_or_init(|| {
-        StdMutex::new(json!({"enabled":false,"intervalSec":DEFAULT_INTERVAL_SEC}))
-    })
+    STATE.get_or_init(|| StdMutex::new(json!({"enabled":false,"intervalSec":DEFAULT_INTERVAL_SEC})))
 }
 
 /// `{enabled, intervalSec, lastRunAt?, lastSummary?}` as the web client expects.
@@ -154,7 +152,10 @@ pub async fn run_once(a: &App) -> Result<V> {
                 [TITLE_MARK],
             )?;
             if existing.is_empty() {
-                let key = format!("sug_hb_{}", &uuid::Uuid::new_v4().simple().to_string()[..10]);
+                let key = format!(
+                    "sug_hb_{}",
+                    &uuid::Uuid::new_v4().simple().to_string()[..10]
+                );
                 let body = pending
                     .iter()
                     .take(2)
@@ -196,9 +197,7 @@ mod tests {
     async fn site(status: u16, body: &'static str) -> String {
         let router = Router::new().route(
             "/",
-            get(move || async move {
-                (StatusCode::from_u16(status).unwrap(), body)
-            }),
+            get(move || async move { (StatusCode::from_u16(status).unwrap(), body) }),
         );
         serve_test(router).await
     }
@@ -210,7 +209,8 @@ mod tests {
         let calm = run_once(&a).await.unwrap();
         assert!(txt(&calm["summary"]).contains("감시 0건 정상"));
         assert!(calm.get("suggestion").is_none());
-        for (key, title) in [("a1", "첫 승인"), ("a2", "둘째 승인"), ("a3", "셋째 승인")] {
+        for (key, title) in [("a1", "첫 승인"), ("a2", "둘째 승인"), ("a3", "셋째 승인")]
+        {
             a.db().execute(
                 "INSERT INTO approvals(id,thread_id,category,title,summary,details_json,status,created_at) VALUES(?, 'default','x',?,'s','{}','pending',?)",
                 params![key, title, now() + key.len() as i64],
@@ -228,18 +228,35 @@ mod tests {
         // an active reminder already exists: no duplicate
         let again = run_once(&a).await.unwrap();
         assert!(again.get("suggestion").is_none());
-        let count: i64 = a.db().query_row(
-            "SELECT count(*) FROM suggestions WHERE title LIKE '%미처리 승인%'", [], |r| r.get(0)).unwrap();
+        let count: i64 = a
+            .db()
+            .query_row(
+                "SELECT count(*) FROM suggestions WHERE title LIKE '%미처리 승인%'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
         assert_eq!(count, 1);
         // dismissed reminders can be raised again
-        a.db().execute("UPDATE suggestions SET status='dismissed'", []).unwrap();
+        a.db()
+            .execute("UPDATE suggestions SET status='dismissed'", [])
+            .unwrap();
         assert!(run_once(&a).await.unwrap().get("suggestion").is_some());
-        let log = std::fs::read_dir(dir.path().join("memory/daily")).unwrap()
-            .next().unwrap().unwrap().path();
+        let log = std::fs::read_dir(dir.path().join("memory/daily"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
         let log = std::fs::read_to_string(log).unwrap();
         assert!(log.starts_with("# Fin Daily Log ("));
         assert_eq!(log.matches("Heartbeat 점검 완료").count(), 4);
-        assert!(status()["lastSummary"].as_str().unwrap().starts_with("Heartbeat 점검 완료"));
+        assert!(
+            status()["lastSummary"]
+                .as_str()
+                .unwrap()
+                .starts_with("Heartbeat 점검 완료")
+        );
         assert!(status()["lastRunAt"].is_i64());
     }
 
@@ -256,7 +273,10 @@ mod tests {
         jobs::create_watch(&a, &json!({"name":"up","url":format!("{up}/"),"kind":"keyword_present","targetValue":"예매"})).unwrap();
         let r = run_once(&a).await.unwrap();
         let s = txt(&r["summary"]);
-        assert!(s.contains("감시 조건 감지 1건") && s.contains("감시 확인 실패 1건"), "{s}");
+        assert!(
+            s.contains("감시 조건 감지 1건") && s.contains("감시 확인 실패 1건"),
+            "{s}"
+        );
         // disabled watchers are not checked
         a.db().execute("UPDATE watchers SET enabled=0", []).unwrap();
         let r = run_once(&a).await.unwrap();
@@ -267,9 +287,18 @@ mod tests {
     async fn counts_unchecked_items_in_the_checklist() {
         let dir = tempfile::tempdir().unwrap();
         let a = test_app(dir.path());
-        store::memory(&a.dir, "HEARTBEAT.md", &json!({"content":"# x\n- [ ] 하나\n  - [ ] 둘\n- [x] 끝\n- [ ]셋\n"})).unwrap();
+        store::memory(
+            &a.dir,
+            "HEARTBEAT.md",
+            &json!({"content":"# x\n- [ ] 하나\n  - [ ] 둘\n- [x] 끝\n- [ ]셋\n"}),
+        )
+        .unwrap();
         let r = run_once(&a).await.unwrap();
-        assert!(txt(&r["summary"]).contains("체크리스트 3개"), "{}", r["summary"]);
+        assert!(
+            txt(&r["summary"]).contains("체크리스트 3개"),
+            "{}",
+            r["summary"]
+        );
     }
 
     #[test]

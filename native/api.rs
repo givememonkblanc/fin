@@ -99,13 +99,33 @@ pub async fn run(a: App, method: &str, path: &str, q: &Q, b: V) -> Result<V> {
         ("POST", ["assignments"]) => jobs::assign(&a, None, &b)?,
         ("POST", ["assignments", key]) => jobs::assign(&a, Some(key), &b)?,
         ("GET", ["browser", "frame"]) => return browser::run(&a, "frame", &b, false).await,
-        ("POST", ["browser", op]) => return browser::run(&a, op, &b, false).await,
+        ("POST", ["browser", op]) => {
+            if !matches!(*op, "frame" | "screenshot") {
+                store::audit(
+                    &a.db(),
+                    "user",
+                    "브라우저 조작",
+                    "user_action",
+                    &format!("{op} · 사용자 직접 조작"),
+                )?;
+            }
+            return browser::run(&a, op, &b, false).await;
+        }
         ("GET", ["devices"]) => return Ok(json!({"devices":services::devices(&a).await?})),
         ("GET", ["devices", key, "screen"]) => return services::screen(&a, key).await,
         ("POST", ["devices", key, "command"]) => return services::command(&a, key, &b).await,
         ("POST", ["calls"]) => services::create_call(&a, &b, None)?,
         ("PUT", ["calls", key, "receipt"]) => booking::receipt(&a, key, &b)?,
-        ("POST", ["a2a", "sessions"]) => meeting::propose(&a, &b, None).await?,
+        ("POST", ["a2a", "sessions"]) => {
+            store::audit(
+                &a.db(),
+                "user",
+                "일정 제안 생성",
+                "user_action",
+                "친구에게 일정 제안 · 사용자 직접 조작",
+            )?;
+            meeting::propose(&a, &b, None).await?
+        }
         ("POST", ["a2a", "sessions", key, "sync"]) => meeting::sync(&a, key).await?,
         ("POST", ["a2a", "sessions", key, "call"]) => {
             booking::prepare(&a, key, txt(&b["phoneNumber"]).trim())?

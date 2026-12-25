@@ -222,7 +222,20 @@ fn announce(a: &App, p: &V) {
     a.emit(json!({"type":"approval_created","approval":p}));
     a.changed();
 }
+/// What the user chose, or that the approval can no longer be used.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Choice {
+    Yes,
+    No,
+    /// The user approved but the action changed or the window passed: record `expired`.
+    Invalid,
+}
+pub const APPROVAL_TTL_MS: i64 = 900_000;
+pub const EXPIRED_MSG: &str = "승인 시간이 지났어요. 다시 요청해 주세요.";
 pub fn decide(a: &App, key: &str, yes: bool) -> Result<V> {
+    decide_as(a, key, if yes { Choice::Yes } else { Choice::No })
+}
+pub fn decide_as(a: &App, key: &str, choice: Choice) -> Result<V> {
     let db = a.db();
     let old = store::one(&db, "SELECT * FROM approvals WHERE id=?", key)?;
     if !key.starts_with("native_") {
@@ -234,8 +247,24 @@ pub fn decide(a: &App, key: &str, yes: bool) -> Result<V> {
     if old["status"] != "pending" {
         return Ok(old);
     }
-    let allowed = yes && now() - old["createdAt"].as_i64().unwrap_or(0) < 900000;
-    let status = if allowed { "approved" } else { "rejected" };
+    let timed_out = now() - old["createdAt"].as_i64().unwrap_or(0) >= APPROVAL_TTL_MS;
+    // A denial is always the user's; an approval that cannot be honoured is "expired", never a denial.
+    let (status, allowed, action, reason) = match choice {
+        Choice::No => ("rejected", false, "deny", "사용자 승인 판단"),
+        Choice::Yes if !timed_out => ("approved", true, "allow", "사용자 승인 판단"),
+        Choice::Yes => (
+            "expired",
+            false,
+            "expired",
+            "승인 시간 초과 · 실행하지 않음",
+        ),
+        Choice::Invalid => (
+            "expired",
+            false,
+            "expired",
+            "승인 후 조건이 바뀌어 무효 · 실행하지 않음",
+        ),
+    };
     let tx = db.unchecked_transaction()?;
     let count = tx.execute(
         "UPDATE approvals SET status=?,resolved_at=? WHERE id=? AND status='pending'",
@@ -245,13 +274,7 @@ pub fn decide(a: &App, key: &str, yes: bool) -> Result<V> {
         return Err(err(409, "이미 처리된 요청입니다."));
     }
     let t = txt(&old["threadId"]);
-    store::audit(
-        &tx,
-        t,
-        txt(&old["title"]),
-        if allowed { "allow" } else { "deny" },
-        "사용자 승인 판단",
-    )?;
+    store::audit(&tx, t, txt(&old["title"]), action, reason)?;
     let updated = store::one(&tx, "SELECT * FROM approvals WHERE id=?", key)?;
     tx.commit()?;
     drop(db);
@@ -261,6 +284,13 @@ pub fn decide(a: &App, key: &str, yes: bool) -> Result<V> {
     a.emit(json!({"type":"approval_resolved","approval":updated}));
     a.changed();
     Ok(updated)
+}
+/// The user pressed approve but the approval was recorded as expired: tell them plainly.
+pub fn expired(v: &V) -> Result<()> {
+    if v["status"] == "expired" {
+        return Err(err(409, EXPIRED_MSG));
+    }
+    Ok(())
 }
 fn current(a: &App, t: &Turn) -> bool {
     store::one(&a.db(),"SELECT id FROM messages WHERE thread_id=? AND role='user' ORDER BY created_at DESC,rowid DESC LIMIT 1",&t.thread).is_ok_and(|v|v["id"]==t.source)
@@ -330,9 +360,19 @@ async fn ask(a: &App, t: &Turn, name: &str, input: &V) -> Result<bool> {
         store::audit(&db, &t.thread, name, "require_approval", "이번 동작 1회")?;
     }
     announce(a, &p);
-    let allowed = matches!(timeout(Duration::from_secs(300), recv).await, Ok(Ok(true)));
+    let outcome = timeout(Duration::from_secs(300), recv).await;
+    let allowed = matches!(outcome, Ok(Ok(true)));
     if !allowed {
-        let _ = decide(a, key, false);
+        // No answer in time is "expired", not a user denial; an explicit denial is already recorded.
+        let _ = decide_as(
+            a,
+            key,
+            if outcome.is_err() {
+                Choice::Invalid
+            } else {
+                Choice::No
+            },
+        );
         t.denied.store(true, Ordering::SeqCst);
     }
     a.db().execute(
@@ -527,6 +567,21 @@ pub async fn mcp(State(a): State<App>, h: HeaderMap, Json(body): Json<V>) -> Res
     Json(json!({"jsonrpc":"2.0","id":body["id"],"result":result})).into_response()
 }
 
+/// Empty per-instance directory used as the agent's cwd, so the model never starts
+/// inside the data directory that holds the token and the vault.
+pub(crate) fn workspace(data: &Path) -> Result<PathBuf> {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    data.hash(&mut h);
+    let dir = std::env::temp_dir().join(format!("fin-agent-{:016x}", h.finish()));
+    std::fs::create_dir_all(&dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(dir)
+}
 async fn acp(a: &App, t: &Turn, key: &str, prompt: &str) -> Result<String> {
     let bin = binary().ok_or_else(|| {
         err(
@@ -535,14 +590,19 @@ async fn acp(a: &App, t: &Turn, key: &str, prompt: &str) -> Result<String> {
         )
     })?;
     let v = a.v()?;
+    let work = workspace(&a.dir)?;
     let mut cmd = Command::new(bin);
     cmd.arg("--acp");
+    cmd.args([
+        "--sandbox",
+        &env("FIN_AGENT_SANDBOX").unwrap_or_else(|| "auto".into()),
+    ]);
     let backend = env("FIN_MANTA_BACKEND").unwrap_or_else(|| txt(&v["mantaBackend"]).into());
     if backend != "auto" {
         cmd.args(["--backend", &backend]);
     }
     let mut child = cmd
-        .current_dir(&a.dir)
+        .current_dir(&work)
         .kill_on_drop(true)
         .env_remove("FIN_TOKEN")
         .env_remove("OPENAI_API_KEY")
@@ -564,7 +624,7 @@ async fn acp(a: &App, t: &Turn, key: &str, prompt: &str) -> Result<String> {
             ),
             2 => (
                 "session/new",
-                json!({"cwd":a.dir,"mcpServers":[{"name":"fin","type":"http","url":format!("{}/mcp",a.base),"headers":[{"name":"Authorization","value":format!("Bearer {key}")}]}]}),
+                json!({"cwd":work,"mcpServers":[{"name":"fin","type":"http","url":format!("{}/mcp",a.base),"headers":[{"name":"Authorization","value":format!("Bearer {key}")}]}]}),
             ),
             _ => (
                 "session/prompt",
