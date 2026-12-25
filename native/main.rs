@@ -143,10 +143,26 @@ fn bearer(h: &HeaderMap) -> &str {
         .and_then(|x| x.strip_prefix("Bearer "))
         .unwrap_or("")
 }
+fn token_matches(primary: &str, extras: Option<&str>, candidate: &str) -> bool {
+    if candidate.is_empty() {
+        return false;
+    }
+    let mut ok = bool::from(primary.as_bytes().ct_eq(candidate.as_bytes()));
+    if let Some(raw) = extras {
+        for tok in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            if bool::from(tok.as_bytes().ct_eq(candidate.as_bytes())) {
+                ok = true;
+            }
+        }
+    }
+    ok
+}
+
 fn authorized(a: &App, h: &HeaderMap, q: &Q) -> bool {
+    let extras = env("FIN_EXTRA_TOKENS");
     [bearer(h), q.get("token").map_or("", String::as_str)]
         .iter()
-        .any(|s| bool::from(a.token.as_bytes().ct_eq(s.as_bytes())))
+        .any(|s| token_matches(&a.token, extras.as_deref(), s))
 }
 fn host_of(url: &str) -> String {
     let rest = url.split("://").nth(1).unwrap_or(url);
@@ -421,4 +437,13 @@ async fn serve_test(router: Router) -> String {
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     format!("http://{addr}")
+}
+
+#[cfg(test)]
+#[test]
+fn multi_token_auth_matches_primary_and_rotated_extra_tokens() {
+    assert!(token_matches("primary-tok", Some("rot-1, rot-2"), "primary-tok"));
+    assert!(token_matches("primary-tok", Some("rot-1, rot-2"), "rot-2"));
+    assert!(!token_matches("primary-tok", Some("rot-1, rot-2"), "wrong"));
+    assert!(!token_matches("primary-tok", Some("rot-1, rot-2"), ""));
 }

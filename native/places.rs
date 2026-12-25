@@ -135,6 +135,14 @@ impl DomainConfig {
     }
 }
 
+pub fn active_domain_config_json() -> V {
+    let cfg = DomainConfig::load();
+    json!({
+        "placeCategories": cfg.categories,
+        "criteria": cfg.criteria,
+    })
+}
+
 #[cfg(test)]
 fn parse(html: &str, q: &str, criteria: &[&str], phone_required: bool) -> Result<V> {
     parse_with_categories(

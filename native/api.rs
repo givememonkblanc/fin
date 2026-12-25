@@ -49,6 +49,7 @@ pub async fn run(a: App, method: &str, path: &str, q: &Q, b: V) -> Result<V> {
     let parts: Vec<_> = path.split('/').collect();
     let out = match (method, parts.as_slice()) {
         ("GET", ["bootstrap"]) => return bootstrap(&a, q),
+        ("GET", ["domains"]) => return Ok(places::active_domain_config_json()),
         ("GET", ["audit"]) => {
             return Ok(
                 json!({"auditLog":rows(&a.db(),"SELECT * FROM audit_log ORDER BY ts DESC LIMIT 100",[])?}),
