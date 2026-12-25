@@ -67,7 +67,92 @@ fn query(s: &str) -> Option<String> {
     }
     Some(format!("{} {}", &c[1], &c[2]))
 }
+#[derive(Clone, Debug)]
+struct DomainConfig {
+    categories: Vec<String>,
+    criteria: Vec<String>,
+}
+
+impl Default for DomainConfig {
+    fn default() -> Self {
+        Self {
+            categories: vec!["restaurant".to_owned()],
+            criteria: vec!["주차".to_owned(), "단체 이용 가능".to_owned()],
+        }
+    }
+}
+
+impl DomainConfig {
+    fn from_json(val: &V) -> Self {
+        let mut cfg = Self::default();
+        if let Some(arr) = val["placeCategories"].as_array() {
+            let parsed: Vec<String> = arr
+                .iter()
+                .filter_map(|v| v.as_str().map(str::trim))
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned)
+                .collect();
+            if !parsed.is_empty() {
+                cfg.categories = parsed;
+            }
+        }
+        if let Some(arr) = val["criteria"].as_array() {
+            let parsed: Vec<String> = arr
+                .iter()
+                .filter_map(|v| v.as_str().map(str::trim))
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned)
+                .collect();
+            if !parsed.is_empty() {
+                cfg.criteria = parsed;
+            }
+        }
+        cfg
+    }
+
+    fn load() -> Self {
+        let mut cfg = if let Ok(path) = std::env::var("FIN_DOMAINS_FILE")
+            && !path.trim().is_empty()
+            && let Ok(raw) = std::fs::read_to_string(path.trim())
+            && let Ok(val) = serde_json::from_str::<V>(&raw)
+        {
+            Self::from_json(&val)
+        } else {
+            Self::default()
+        };
+        if let Ok(raw) = std::env::var("FIN_PLACE_CATEGORIES") {
+            let parsed: Vec<String> = raw
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned)
+                .collect();
+            if !parsed.is_empty() {
+                cfg.categories = parsed;
+            }
+        }
+        cfg
+    }
+}
+
+#[cfg(test)]
 fn parse(html: &str, q: &str, criteria: &[&str], phone_required: bool) -> Result<V> {
+    parse_with_categories(
+        html,
+        q,
+        criteria,
+        phone_required,
+        &DomainConfig::load().categories,
+    )
+}
+
+fn parse_with_categories(
+    html: &str,
+    q: &str,
+    criteria: &[&str],
+    phone_required: bool,
+    allowed_categories: &[String],
+) -> Result<V> {
     let mut seen = HashSet::new();
     let mut choices = std::collections::BTreeMap::new();
     let dirty = Regex::new(r"(?i)</?mark>|[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]")?;
@@ -82,8 +167,10 @@ fn parse(html: &str, q: &str, criteria: &[&str], phone_required: bool) -> Result
             continue;
         };
         for (key, item) in items {
+            let cat = item["businessCategory"].as_str().unwrap_or("");
+            let category_allowed = allowed_categories.iter().any(|c| c == "*" || c == cat);
             if item["__typename"] != "PlaceListBusinessesItem"
-                || item["businessCategory"] != "restaurant"
+                || !category_allowed
                 || (!item["isAd"].is_null() && item["isAd"] != false)
                 || (!item["adId"].is_null() && item["adId"] != "")
             {
@@ -164,11 +251,20 @@ async fn search(a: &App, q: &str, s: &str, phone: bool) -> Result<V> {
         anyhow::ensure!(bytes.len() + chunk.len() <= 8000000);
         bytes.extend_from_slice(&chunk)
     }
-    let criteria: Vec<_> = ["주차", "단체 이용 가능"]
-        .into_iter()
-        .filter(|v| s.contains(v.split_whitespace().next().unwrap()))
+    let dom = DomainConfig::load();
+    let criteria: Vec<&str> = dom
+        .criteria
+        .iter()
+        .map(String::as_str)
+        .filter(|v| v.split_whitespace().next().is_some_and(|w| s.contains(w)))
         .collect();
-    parse(std::str::from_utf8(&bytes)?, q, &criteria, phone)
+    parse_with_categories(
+        std::str::from_utf8(&bytes)?,
+        q,
+        &criteria,
+        phone,
+        &dom.categories,
+    )
 }
 pub async fn answer(a: &App, thread: &str, mid: &str, s: &str) -> Result<Option<(String, V)>> {
     let phone = Regex::new(r"전화(?:로|해|하|를|해서|걸|\s)|물어봐")?.is_match(s)
@@ -345,4 +441,34 @@ async fn ranking_is_scoped_and_never_dials_without_approval() {
         .await
         .unwrap();
     assert!(stale["approvalId"].is_null());
+}
+
+#[test]
+fn custom_domain_config_unlocks_non_restaurant_categories() {
+    let cfg = DomainConfig::from_json(&json!({
+        "placeCategories": ["clinic", "cafe"],
+        "criteria": ["예약", "주차"]
+    }));
+    assert_eq!(cfg.categories, vec!["clinic", "cafe"]);
+    let items = json!({
+        "PlaceListBusinessesItem:101": {
+            "id": "101",
+            "__typename": "PlaceListBusinessesItem",
+            "businessCategory": "clinic",
+            "name": "연세내과",
+            "isAd": false,
+            "phone": "02-555-0199",
+            "options": "예약,주차",
+            "commonAddress": "서울",
+            "visitorReviewCount": "420"
+        }
+    });
+    let html = format!("__APOLLO_STATE__ = {items};</script>");
+    // Default restaurant-only config skips clinics.
+    let default_out = parse_with_categories(&html, "강남 내과", &[], true, &DomainConfig::default().categories).unwrap();
+    assert_eq!(default_out["total"], 0);
+    // Custom externalized config matches clinics cleanly.
+    let custom_out = parse_with_categories(&html, "강남 내과", &["예약"], true, &cfg.categories).unwrap();
+    assert_eq!(custom_out["total"], 1);
+    assert_eq!(custom_out["choices"][0]["name"], "연세내과");
 }
