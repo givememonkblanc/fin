@@ -88,19 +88,19 @@ impl Channel<'_> {
             .await?;
         } else if u["message"]["chat"]["id"] == self.chat {
             let text = req(&u["message"], "text")?;
-            if matches!(text, "/status" | "/briefing" | "/heartbeat") {
+            if text == "/heartbeat" {
+                let hb = heartbeat::run_once(&self.a).await?;
+                self.send(&format!("💓 {}", txt(&hb["summary"])), None).await?;
+            } else if matches!(text, "/status" | "/briefing") {
                 let v = self.a.v()?;
                 let b = api::briefing(&self.a.db(), &v)?;
-                let mut reply = format!(
+                let reply = format!(
                     "{} · 승인 대기 {}건 · 감시 {}건 · 감지 {}건",
                     txt(&b["dateLabel"]),
                     b["pendingApprovals"],
                     b["activeWatchers"],
                     b["triggeredWatchers"]
                 );
-                if text == "/heartbeat" {
-                    reply.push_str("\nHEARTBEAT 자동 제안은 꺼져 있어요.")
-                }
                 self.send(&reply, None).await?;
             } else if tx.try_send(text.to_string()).is_err() {
                 self.send("대기열이 가득 찼어요. 잠시 후 다시 시도해 주세요.", None)

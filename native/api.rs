@@ -8,13 +8,14 @@ pub fn briefing(db: &Connection, v: &V) -> Result<V> {
  "pendingApprovals":count("SELECT count(*) FROM approvals WHERE status='pending'")?,
  "activeWatchers":count("SELECT count(*) FROM watchers WHERE enabled=1")?,
  "triggeredWatchers":count("SELECT count(*) FROM watchers WHERE last_status='triggered'")?,
- "routines":[],"upcomingEvents":[],"generatedAt":now()}),
+ "routines":[],"upcomingEvents":calendar::upcoming(v),"generatedAt":now()}),
     )
 }
 fn bootstrap(a: &App, q: &Q) -> Result<V> {
     let manta = agent::status(a);
     let db = a.db();
     let v = store::vault(&db)?;
+    calendar::refresh(a, &v);
     let threads = rows(&db, "SELECT * FROM threads ORDER BY updated_at DESC", [])?;
     let mut messages = json!({});
     let active = q
@@ -40,7 +41,7 @@ fn bootstrap(a: &App, q: &Q) -> Result<V> {
     "auditLog":rows(&db,"SELECT * FROM audit_log ORDER BY ts DESC LIMIT 50",[])?,
     "briefing":brief,"browser":a.frame.lock().unwrap().clone(),"devices":a.devices.lock().unwrap().clone(),
     "manta":manta,"memoryDocs":store::docs(&a.dir)?,"vault":store::public(v.clone()),
-    "heartbeat":{"enabled":false,"intervalSec":5},"telegram":a.telegram.status.lock().unwrap().clone(),
+    "heartbeat":heartbeat::status(),"telegram":a.telegram.status.lock().unwrap().clone(),
     "a2aSelfCard":{"name":v["ownerName"],"endpointUrl":if txt(&v["publicBaseUrl"]).is_empty(){&a.base}else{txt(&v["publicBaseUrl"])},"protocol":"fin-a2a/v1"}
     }))
 }
@@ -118,6 +119,7 @@ pub async fn run(a: App, method: &str, path: &str, q: &Q, b: V) -> Result<V> {
         }
         ("POST", ["briefing", "refresh"]) => {
             let v = a.v()?;
+            calendar::prime(&v).await;
             json!({"briefing":briefing(&a.db(),&v)?})
         }
         ("POST", ["suggestions", key, "status"]) => {
@@ -164,6 +166,11 @@ pub async fn run(a: App, method: &str, path: &str, q: &Q, b: V) -> Result<V> {
         ("GET", ["harness"]) => return Ok(services::harness(None)),
         ("POST", ["harness", "preview"]) => {
             return Ok(services::harness(Some(req(&b, "request")?)));
+        }
+        ("POST", ["heartbeat", "run"]) => {
+            let mut out = heartbeat::run_once(&a).await?;
+            out["heartbeat"] = heartbeat::status();
+            return Ok(out);
         }
         _ => return Err(err(501, "이 기능은 Rust 서버에서 아직 지원하지 않습니다.")),
     };

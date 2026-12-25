@@ -2,7 +2,9 @@ mod agent;
 mod api;
 mod booking;
 mod browser;
+mod calendar;
 mod evidence;
+mod heartbeat;
 mod jobs;
 mod meeting;
 mod places;
@@ -301,6 +303,7 @@ async fn main() -> Result<()> {
     telegram::reload(&a)?;
     if env("FIN_PAUSE_AUTOMATION").as_deref() != Some("1") {
         jobs::start(a.clone())?;
+        heartbeat::start(a.clone());
         twilio::resume(&a)?;
     }
     let router=Router::new().route("/api/health",get(|State(app):State<App>|async move{Json(json!({"ok":true,"service":"fin","version":env!("CARGO_PKG_VERSION"),"runtime":"rust","engine":"manta","manta":agent::status(&app)}))}))

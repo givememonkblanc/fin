@@ -43,12 +43,18 @@ pub fn create(p: &Path, text: &str) -> Result<()> {
     file.sync_all()?;
     Ok(())
 }
+fn default_doc(doc: &str) -> String {
+    match doc {
+        "HEARTBEAT.md" => "# Fin Proactive Heartbeat Checklist\n\n주기적으로 깨어나 아래 항목을 점검하고, 사용자에게 실제로 도움이 되는 변화가 있을 때만 조용히 사전 제안을 생성한다:\n\n- [ ] 등록된 웹 감시자(Watchers) 중 새 감지 항목 확인\n- [ ] 미처리 승인 요청(Approvals) 리마인드 여부 점검\n- [ ] 오늘의 일정·루틴 기반 선제 제안 확인\n".into(),
+        _ => format!("# {}\n", doc.trim_end_matches(".md")),
+    }
+}
 pub fn open(dir: &Path) -> Result<Connection> {
     directory(&dir.join("memory/daily"))?;
     for doc in DOCS {
         let p = dir.join("memory").join(doc);
         if !p.exists() {
-            create(&p, &format!("# {}\n", doc.trim_end_matches(".md")))?;
+            create(&p, &default_doc(doc))?;
         }
     }
     let p = dir.join("fin.db");
