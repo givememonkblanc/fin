@@ -1,0 +1,29 @@
+{
+  "name": "fin",
+  "version": "0.5.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Fin — self-hosted Rust personal agent with Manta Core and a React PWA",
+  "scripts": {
+    "dev": "bun run build && cargo run --locked --bin fin",
+    "build": "bun run scripts/build.ts",
+    "start": "cargo run --release --locked --bin fin",
+    "typecheck": "tsc --noEmit",
+    "test": "cargo test --locked && bun test",
+    "dev:legacy": "bun --watch src/server/index.ts",
+    "start:legacy": "bun run src/server/index.ts",
+    "build:native": "bun run build && cargo build --release --locked --bin fin",
+    "test:native": "cargo test --locked"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.8.2"
+  }
+}

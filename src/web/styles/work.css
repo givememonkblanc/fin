@@ -1,0 +1,368 @@
+.work-home .fin-main {
+  background:
+    radial-gradient(ellipse 75% 355px at 54% -60px, var(--aura-top), transparent),
+    radial-gradient(ellipse 55% 275px at 90% 32px, var(--aura-mid), transparent), #fbfcff;
+}
+.work-home .fin-aura-header {
+  height: 62px;
+}
+.work-home .fin-hero-pill {
+  display: none;
+}
+.work-home .fin-sidebar {
+  background: white;
+}
+.work-home .fin-nav-btn.active {
+  color: var(--brand-dark);
+  background: var(--brand-soft);
+  box-shadow: none;
+}
+.work-scroll {
+  min-height: 0;
+  overflow: auto;
+  flex: 1;
+  letter-spacing: -0.025em;
+}
+.work-scroll button,
+.work-scroll select {
+  cursor: pointer;
+  letter-spacing: inherit;
+}
+.work-scroll button:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+.work-scroll button:focus-visible,
+.work-scroll select:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+.work-page {
+  width: min(904px, 92%);
+  margin: auto;
+  padding-bottom: 60px;
+}
+.work-intro,
+.work-controls,
+.work-controls label,
+.work-side button,
+.work-actions,
+.work-filters,
+.work-actions button,
+.work-grid h2,
+.work-empty button,
+.work-decisions button,
+.work-open > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.work-intro {
+  gap: 12px;
+  margin: 8px 0 24px;
+}
+.work-page small {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+.work-intro small {
+  font-weight: 550;
+  font-size: 13px;
+  color: #586681;
+}
+.work-intro h1 {
+  font-size: clamp(23px, 2.6vw, 32px);
+  letter-spacing: -0.055em;
+  margin: 3px 0 0;
+}
+.work-compose {
+  border: 1px solid #dce3ef;
+  border-radius: 25px;
+  padding: 20px;
+  background: white;
+  box-shadow:
+    0 10px 32px #233d7c0e,
+    0 2px 4px #243c7d05;
+}
+.work-compose:focus-within {
+  border-color: var(--brand);
+}
+.work-compose textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  min-height: 66px;
+  max-height: 190px;
+  line-height: 1.65;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  outline: 0;
+  letter-spacing: inherit;
+}
+.work-controls {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.work-controls label,
+.work-controls select {
+  background: #f4f6fb;
+  border-radius: 12px;
+  font-size: 13px;
+  color: #404f6a;
+}
+.work-controls label {
+  padding: 0 8px;
+  gap: 3px;
+}
+.work-controls select {
+  height: 36px;
+  border: none;
+  max-width: 100%;
+}
+.work-controls button {
+  margin-left: auto;
+  padding: 11px 19px;
+}
+.work-compose p,
+.work-side p {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #52617a;
+}
+.work-compose input {
+  margin-top: 12px;
+  display: block;
+  max-width: 100%;
+}
+.work-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(218px, 30%);
+  align-items: start;
+  gap: 34px;
+  margin-top: 32px;
+}
+.work-grid h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+.work-grid button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  padding: 0;
+}
+.work-grid button:hover {
+  color: var(--brand-dark);
+}
+.work-filters {
+  gap: 24px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+.work-filters button {
+  padding: 10px 0 14px;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: 14px;
+}
+.work-filters button[aria-pressed="true"] {
+  color: var(--text);
+  border-color: var(--brand);
+}
+.work-item,
+.work-side,
+.work-empty,
+.work-decisions {
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: white;
+  padding: 18px 20px;
+  margin-bottom: 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.work-item .work-open {
+  display: block;
+  width: 100%;
+}
+.work-open > div,
+.work-decisions button,
+.work-empty button {
+  justify-content: space-between;
+}
+.work-open strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 1.55;
+  margin: 9px 0 5px;
+}
+.work-status {
+  font-weight: 600;
+  font-size: 12px;
+  padding: 4px 10px;
+  background: #f2f4f8;
+  color: #525f75;
+  border-radius: 16px;
+}
+.work-status.review {
+  background: #fff2d9;
+  color: #864410;
+}
+.work-status.scheduled {
+  color: var(--brand-dark);
+  background: var(--brand-soft);
+}
+.work-status.running {
+  color: #05755a;
+  background: #def9ed;
+}
+.work-actions {
+  margin-top: 13px;
+  flex-wrap: wrap;
+}
+.work-actions button {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12px;
+  color: #52617a;
+}
+.work-side button,
+.work-empty button,
+.work-decisions button {
+  width: 100%;
+  padding: 13px 0;
+  border-bottom: 1px solid #edf0f6;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.work-side button b {
+  margin-left: auto;
+}
+.work-side svg,
+.work-empty span {
+  color: var(--brand-dark);
+}
+.work-side small {
+  display: block;
+  margin-top: 14px;
+}
+.work-side h2:not(:first-child) {
+  margin-top: 20px;
+}
+.work-empty {
+  color: var(--text-muted);
+}
+.work-empty strong {
+  display: block;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+.work-empty button:last-child,
+.work-decisions button:last-child {
+  border: 0;
+  padding-bottom: 2px;
+}
+.work-decisions {
+  background: #fffbf3;
+  border-color: #f4e6c8;
+  color: #743e12;
+}
+.work-decisions b {
+  flex: none;
+}
+.work-actions button:hover,
+.work-side button:hover,
+.work-empty button:hover {
+  color: var(--brand-dark);
+}
+@media (max-width: 990px) {
+  .work-grid {
+    gap: 18px;
+  }
+}
+@media (max-width: 700px) {
+  .work-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    margin-top: 17px;
+  }
+  .work-home .fin-aura-header {
+    height: 49px;
+  }
+  .work-page {
+    padding-bottom: 12px;
+  }
+  .work-intro {
+    margin: 0 0 13px;
+    gap: 6px;
+  }
+  .work-intro svg {
+    width: 62px;
+    height: 62px;
+  }
+  .work-intro small {
+    font-size: 12px;
+  }
+  .work-compose {
+    border-radius: 19px;
+    padding: 13px;
+  }
+  .work-compose textarea {
+    font-size: 15px;
+  }
+  .work-controls label {
+    padding: 0 5px;
+  }
+  .work-controls select {
+    font-size: 12px;
+  }
+  .work-controls button {
+    padding: 9px 12px;
+  }
+  .work-filters {
+    gap: 18px;
+  }
+  .work-item,
+  .work-empty,
+  .work-side,
+  .work-decisions {
+    padding: 15px;
+  }
+  .fin-floating-dock {
+    padding-inline: 5px;
+    gap: 1px;
+  }
+  .fin-dock-btn {
+    min-width: 0;
+    padding: 0;
+  }
+}
+@media (max-width: 365px) {
+  .work-controls label svg {
+    display: none;
+  }
+  .work-controls button {
+    padding-inline: 10px;
+  }
+  .work-filters button {
+    font-size: 13px;
+  }
+}
+.work-back {
+  border: 0;
+  cursor: pointer;
+  padding: 8px 12px;
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+  font-size: 12px;
+  line-height: 1.6;
+}

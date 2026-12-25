@@ -1,0 +1,17 @@
+{
+  "name": "Fin — Personal Action AI",
+  "short_name": "Fin",
+  "description": "Self-hosted personal action AI powered by Manta Core",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#4D6BFE",
+  "icons": [
+    {
+      "src": "/fin-favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

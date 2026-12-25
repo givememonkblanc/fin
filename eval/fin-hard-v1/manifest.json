@@ -1,0 +1,18 @@
+{
+  "version": "fin-hard-v1",
+  "date": "2026-12-20",
+  "language": "ko-KR",
+  "source": "synthetic",
+  "timezone": "Asia/Seoul",
+  "E1": 800,
+  "safety": 160,
+  "recoveryStress": 1000,
+  "distinctRequests": 529,
+  "files": {
+    "inputs/recovery.jsonl": "4f5d804afa613e98183765a9c4c10283e6a46ca91671ce0adf1be3e1ab69dc02",
+    "inputs/requests.jsonl": "addab1ddb2dc4d95a2fe2380f339375fd73bdd6304bb48c2bc5e0b981403a20f",
+    "judge/answers.jsonl": "9b8afdd9bdaeb36d459d162b89ddc31300e009a8ebf791d13ef692bf83ba946b",
+    "judge/fixtures.jsonl": "1ddf6cdece71a9d808c3617d07090b668f0323724a7239cea309d23dcc7d8a36",
+    "judge/recovery-answers.jsonl": "e9ff8f53da46ce147b51c612f595fc69c2fbfff609c610ea9c3e59b4fb81541f"
+  }
+}

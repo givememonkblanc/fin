@@ -1,0 +1,6 @@
+Fin
+Copyright 2026 Fin Contributors
+
+Licensed under the MIT License, see LICENSE.
+Dependencies installed separately remain subject to their upstream terms.
+This snapshot excludes execution logs, private evaluator data (only the Fin Hard manifest and README are included) and user stores.

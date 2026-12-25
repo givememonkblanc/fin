@@ -1,0 +1,24 @@
+<svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="120" height="120" rx="28" fill="#FFFFFF"/>
+  <defs>
+    <linearGradient id="a" x1="16" y1="22" x2="106" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7CF0E6"/>
+      <stop offset="52%" stop-color="#5B8BFF"/>
+      <stop offset="100%" stop-color="#7C5CFF"/>
+    </linearGradient>
+    <radialGradient id="c" cx="50%" cy="56%" r="48%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="55%" stop-color="#7CF0E6" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#4D6BFE" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <path d="M65 86 C76 92, 89 95, 95 87 C98 83, 93 80, 89 83 C84 87, 77 85, 69 80 Z" fill="#7C5CFF" opacity="0.88"/>
+  <path d="M60 26 C74 26, 84 35, 95 40 C108 46, 114 54, 110 64 C106 73, 94 74, 84 80 C76 85, 71 94, 60 94 C49 94, 44 85, 36 80 C26 74, 14 73, 10 64 C6 54, 12 46, 25 40 C36 35, 46 26, 60 26 Z" fill="url(#a)"/>
+  <path d="M40 31 C35 20, 42 15, 49 21 C51 23, 52 27, 50 30 Z" fill="#7CF0E6"/>
+  <path d="M80 31 C85 20, 78 15, 71 21 C69 23, 68 27, 70 30 Z" fill="#5B8BFF"/>
+  <ellipse cx="60" cy="61" rx="34" ry="26" fill="url(#c)"/>
+  <ellipse cx="49" cy="59" rx="5.2" ry="8.6" fill="#111827"/>
+  <circle cx="51" cy="54" r="2.2" fill="#FFFFFF"/>
+  <ellipse cx="71" cy="59" rx="5.2" ry="8.6" fill="#111827"/>
+  <circle cx="73" cy="54" r="2.2" fill="#FFFFFF"/>
+</svg>
