@@ -971,7 +971,7 @@ pub async fn chat(a: App, thread: String, b: V, scheduled: bool) -> Result<V> {
         let m = json!({"id":t.msg,"threadId":thread,"content":"확인하고 있어요.","role":"assistant","createdAt":time});
         store::message(&tx, &u)?;
         store::message(&tx, &m)?;
-        tx.execute("UPDATE threads SET title=CASE WHEN title IN ('핀과 시작하기','새 대화') THEN ? ELSE title END,status='running',updated_at=? WHERE id=?",params![clip(&t.original,44),time,thread])?;
+        tx.execute("UPDATE threads SET title=CASE WHEN title IN ('핀과 시작하기','새 대화','Getting started','New chat') THEN ? ELSE title END,status='running',updated_at=? WHERE id=?",params![clip(&t.original,44),time,thread])?;
         tx.commit()?;
         turns.insert(key.clone(), t.clone());
         for msg in [u, m] {

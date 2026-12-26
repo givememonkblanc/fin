@@ -31,20 +31,22 @@ import {
   loadSavedTheme,
   saveTheme,
 } from "./theme";
+import { themeLabel, threadTitleLabel, useLang } from "./i18n";
 
 type TabId = "work" | "chat" | "live" | "watchers" | "calls" | "friends" | "vault";
 
-const TABS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ size?: number }> }> = [
-  { id: "chat", label: "채팅", icon: MessageCircle },
-  { id: "work", label: "맡긴 일", icon: Activity },
-  { id: "live", label: "라이브", icon: Globe },
-  { id: "watchers", label: "감시", icon: BellRing },
-  { id: "calls", label: "전화", icon: PhoneCall },
-  { id: "friends", label: "친구", icon: Users },
-  { id: "vault", label: "볼트", icon: Lock },
+const TABS: Array<{ id: TabId; en: string; ko: string; icon: React.ComponentType<{ size?: number }> }> = [
+  { id: "chat", en: "Chat", ko: "채팅", icon: MessageCircle },
+  { id: "work", en: "Tasks", ko: "맡긴 일", icon: Activity },
+  { id: "live", en: "Live", ko: "라이브", icon: Globe },
+  { id: "watchers", en: "Watchers", ko: "감시", icon: BellRing },
+  { id: "calls", en: "Calls", ko: "전화", icon: PhoneCall },
+  { id: "friends", en: "Friends", ko: "친구", icon: Users },
+  { id: "vault", en: "Vault", ko: "볼트", icon: Lock },
 ];
 
 export function App() {
+  const { lang, toggleLang, t } = useLang();
   const [tab, setTab] = useState<TabId>("chat");
   const [brief,setBrief]=useState(false);
   const [bookingWatcherId, setBookingWatcherId] = useState<string>();
@@ -96,14 +98,14 @@ export function App() {
       if (version !== requestVersion.current) return;
       if (err instanceof Error && err.message === "UNAUTHORIZED") {
         setAuthError(true);
-        setLoadError(getToken() ? "연결할 수 없습니다. 접속 토큰을 확인해 주세요." : "");
+        setLoadError(getToken() ? t("Could not connect. Check your access token.", "연결할 수 없습니다. 접속 토큰을 확인해 주세요.") : "");
         setState(null);
       } else if (retries > 0) {
         // Only retry the read after reconnect. A newer selection or request wins.
         await new Promise(resolve => setTimeout(resolve, 250));
         if (version === requestVersion.current) await load(retries - 1);
       } else {
-        setLoadError("서버에서 데이터를 불러오지 못했습니다.");
+        setLoadError(t("Failed to load data from the server.", "서버에서 데이터를 불러오지 못했습니다."));
       }
     } finally {
       if (pushedDuringRead.current === pushed) pushedDuringRead.current = null;
@@ -141,12 +143,12 @@ export function App() {
 
       if (typeof Notification !== "undefined" && Notification.permission === "granted") {
         if (ev.type === "state_changed" && ev.assignmentReady && document.hidden) {
-          const note = new Notification("Fin · 맡긴 일에 새 소식이 있어요", {
+          const note = new Notification(t("Fin · Task update available", "Fin · 맡긴 일에 새 소식이 있어요"), {
             icon: "/fin-favicon.svg", tag: ev.assignmentReady,
           });
           note.onclick = () => { window.focus(); setTab("work"); note.close(); };
         } else if (ev.type === "approval_created") {
-          new Notification(`Fin 승인 요청: ${ev.approval.title}`, {
+          new Notification(t(`Fin approval requested: ${ev.approval.title}`, `Fin 승인 요청: ${ev.approval.title}`), {
             body: ev.approval.summary,
             icon: "/fin-favicon.svg",
           });
@@ -165,6 +167,20 @@ export function App() {
     };
   }, [authed, scheduleRefresh, refresh]);
 
+  const langToggle = (
+    <button
+      type="button"
+      className="fin-lang-btn"
+      onClick={toggleLang}
+      aria-label={lang === "en" ? "한국어로 전환" : "Switch to English"}
+      title={lang === "en" ? "한국어로 전환" : "Switch to English"}
+    >
+      <span className={lang === "en" ? "active" : ""}>EN</span>
+      <span className="sep">/</span>
+      <span className={lang === "ko" ? "active" : ""}>KO</span>
+    </button>
+  );
+
   if (authError) {
     return (
       <div
@@ -182,17 +198,21 @@ export function App() {
           style={{ width: "100%", maxWidth: 360, textAlign: "center" }}
           onSubmit={(e) => {
             e.preventDefault();
-            if (!tokenInput.trim()) return setLoadError("접속 토큰을 입력해 주세요.");
+            if (!tokenInput.trim()) return setLoadError(t("Enter your access token.", "접속 토큰을 입력해 주세요."));
             saveToken(tokenInput);
             void refresh();
           }}
         >
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>{langToggle}</div>
           <div style={{ display: "flex", justifyContent: "center" }}>
             <FinMascot mood="happy" theme={theme} size={76} />
           </div>
           <div className="fin-brand-name">Fin</div>
           <div className="fin-muted">
-            접속 토큰을 입력하거나 서버가 출력한 `?token=...` 링크로 열어주세요.
+            {t(
+              "Enter your access token, or open the `?token=...` link printed by the server.",
+              "접속 토큰을 입력하거나 서버가 출력한 `?token=...` 링크로 열어주세요.",
+            )}
           </div>
           {loadError && <div role="alert">{loadError}</div>}
           <input
@@ -203,7 +223,7 @@ export function App() {
             onChange={(e) => setTokenInput(e.target.value)}
           />
           <button type="submit" className="fin-btn dark" style={{ padding: "11px 16px" }}>
-            연결하기
+            {t("Connect", "연결하기")}
           </button>
         </form>
       </div>
@@ -216,7 +236,7 @@ export function App() {
         {loadError ? (
           <div className="fin-col">
             <div role="alert">{loadError}</div>
-            <button className="fin-btn primary" onClick={() => void refresh()}>다시 시도</button>
+            <button className="fin-btn primary" onClick={() => void refresh()}>{t("Retry", "다시 시도")}</button>
           </div>
         ) : <FinMascot mood="working" theme={theme} size={64} />}
       </div>
@@ -238,7 +258,7 @@ export function App() {
   const createNewThread = async () => {
     const res = await apiFetch<{ thread: { id: string } }>("/api/threads", {
       method: "POST",
-      body: JSON.stringify({ title: "새 대화" }),
+      body: JSON.stringify({ title: t("New chat", "새 대화") }),
     });
     await selectThread(res.thread.id);
   };
@@ -256,14 +276,14 @@ export function App() {
         : "happy";
 
   const statusText = state.browser.takeoverMode
-    ? "직접 조작 기다리는 중"
+    ? t("Waiting for takeover", "직접 조작 기다리는 중")
     : pendingApprovals > 0
-      ? `승인 요청 ${pendingApprovals}건`
+      ? t(`${pendingApprovals} pending ${pendingApprovals === 1 ? "approval" : "approvals"}`, `승인 요청 ${pendingApprovals}건`)
       : activeCall
-        ? `${activeCall.calleeName} 통화 중...`
+        ? t(`On call with ${activeCall.calleeName}...`, `${activeCall.calleeName} 통화 중...`)
         : activeThreadObj?.status === "running" || working
-          ? "작업 진행 중"
-          : "대기 중";
+          ? t("Working", "작업 진행 중")
+          : t("Ready", "대기 중");
 
   const badgeFor = (id: TabId): number => {
     if (id === "work") return (state.assignments ?? []).filter(task=>task.state==="review").length;
@@ -286,27 +306,28 @@ export function App() {
           <FinMascot mood={currentMood} theme={theme} size={44} />
           <div>
             <div className="fin-brand-name">Fin</div>
-            <div className="fin-brand-sub">{state.ownerName}의 개인 에이전트</div>
+            <div className="fin-brand-sub">{t(`${state.ownerName}'s personal assistant`, `${state.ownerName}의 개인 에이전트`)}</div>
           </div>
         </div>
-        {TABS.filter(t=>t.id!=="work" || state.assignments).map((t) => {
-          const Icon = t.icon;
-          const count = badgeFor(t.id);
+        {TABS.filter(item=>item.id!=="work" || state.assignments).map((item) => {
+          const Icon = item.icon;
+          const count = badgeFor(item.id);
+          const label = t(item.en, item.ko);
           return (
             <button
-              key={t.id}
+              key={item.id}
               type="button"
-              className={`fin-nav-btn ${tab === t.id ? "active" : ""}`}
-              onClick={() => openTab(t.id)}
+              className={`fin-nav-btn ${tab === item.id ? "active" : ""}`}
+              onClick={() => openTab(item.id)}
             >
               <Icon size={17} />
-              <span>{t.label}</span>
+              <span>{label}</span>
               {count > 0 && <span className="fin-badge">{count}</span>}
             </button>
           );
         })}
 
-        <div className="fin-theme-dots" title="핀 캐릭터 컬러 테마">
+        <div className="fin-theme-dots" title={t("Fin character color theme", "핀 캐릭터 컬러 테마")}>
           <Palette size={14} color="#94a3b8" />
           {(Object.keys(FIN_THEMES) as FinThemeId[]).map((id) => (
             <button
@@ -315,8 +336,8 @@ export function App() {
               className={`fin-theme-dot ${theme === id ? "active" : ""}`}
               style={{ background: FIN_THEMES[id].accent }}
               onClick={() => chooseTheme(id)}
-              aria-label={FIN_THEMES[id].label}
-              title={FIN_THEMES[id].label}
+              aria-label={themeLabel(id, lang)}
+              title={themeLabel(id, lang)}
             />
           ))}
         </div>
@@ -331,8 +352,8 @@ export function App() {
               type="button"
               className="fin-circle-btn"
               onClick={() => setDrawerOpen(true)}
-              aria-label="대화 목록"
-              title="대화 목록"
+              aria-label={t("Conversations", "대화 목록")}
+              title={t("Conversations", "대화 목록")}
             >
               <Menu size={17} />
             </button>
@@ -341,11 +362,11 @@ export function App() {
           <div
             className="fin-hero-pill"
             onClick={() => setShowThemePicker((v) => !v)}
-            title="클릭해서 Fin 캐릭터 색 바꾸기"
+            title={t("Click to change Fin's theme color", "클릭해서 Fin 캐릭터 색 바꾸기")}
           >
             <FinMascot mood={currentMood} theme={theme} size={46} />
             <div className="fin-name-chip">
-              <span>핀</span>
+              <span>{t("Fin", "핀")}</span>
               <span style={{ color: "#cbd5e1" }}>·</span>
               <span className="fin-status-sub">{statusText}</span>
             </div>
@@ -360,26 +381,27 @@ export function App() {
                   className={`fin-theme-dot ${theme === id ? "active" : ""}`}
                   style={{ background: FIN_THEMES[id].accent }}
                   onClick={() => chooseTheme(id)}
-                  title={FIN_THEMES[id].label}
+                  title={themeLabel(id, lang)}
                 />
               ))}
             </div>
           )}
 
           <div className="fin-header-right">
-            {tab === "chat" && state.assignments && <button className="brief-link" onClick={()=>{setBrief(true);setTab("work")}}>브리핑 ↗</button>}
+            {tab === "chat" && state.assignments && <button className="brief-link" onClick={()=>{setBrief(true);setTab("work")}}>{t("Briefing ↗", "브리핑 ↗")}</button>}
             {tab !== "chat" && (
-              <span className="fin-pill">{TABS.find((t) => t.id === tab)?.label}</span>
+              <span className="fin-pill">{(() => { const cur = TABS.find((item) => item.id === tab); return cur ? t(cur.en, cur.ko) : ""; })()}</span>
             )}
+            {langToggle}
           </div>
         </header>
 
-        {loadError && <button className="fin-btn danger" onClick={() => void refresh()}>{loadError} 다시 시도</button>}
+        {loadError && <button className="fin-btn danger" onClick={() => void refresh()}>{loadError} {t("Retry", "다시 시도")}</button>}
         <React.Activity mode={tab === "work" ? "visible" : "hidden"}>
           <WorkView brief={brief} setBrief={setBrief} state={state} theme={theme} mood={currentMood} onThread={selectThread} open={openTab} refresh={refresh} />
         </React.Activity>
-        {tab === "chat" && state.assignments?.find(t=>t.threadId===activeThread && t.state!=="done") &&
-          <button className="work-back" onClick={()=>openTab("work")}>← 맡긴 일 · 이 대화에 새 요청을 보내면 기존 자동 실행을 멈춥니다.</button>}
+        {tab === "chat" && state.assignments?.find(item=>item.threadId===activeThread && item.state!=="done") &&
+          <button className="work-back" onClick={()=>openTab("work")}>{t("← Tasks · Sending a new message pauses the scheduled run.", "← 맡긴 일 · 이 대화에 새 요청을 보내면 기존 자동 실행을 멈춥니다.")}</button>}
         <React.Activity mode={tab === "chat" ? "visible" : "hidden"}>
           <ChatView
             state={state} onOpenWatchers={()=>openTab("watchers")}
@@ -445,7 +467,7 @@ export function App() {
               <div className="fin-row" style={{ justifyContent: "space-between" }}>
                 <div className="fin-row">
                   <FinMascot mood={currentMood} theme={theme} size={32} animate={false} />
-                  <strong>대화 목록</strong>
+                  <strong>{t("Conversations", "대화 목록")}</strong>
                 </div>
                 <button
                   type="button"
@@ -462,27 +484,27 @@ export function App() {
                 style={{ width: "100%" }}
                 onClick={() => void createNewThread()}
               >
-                <Plus size={15} /> 새 대화 시작
+                <Plus size={15} /> {t("New chat", "새 대화 시작")}
               </button>
               <div className="fin-col" style={{ gap: 4, overflowY: "auto", flex: 1 }}>
-                {state.threads.map((t) => (
+                {state.threads.map((item) => (
                   <button
-                    key={t.id}
+                    key={item.id}
                     type="button"
-                    className={`fin-thread-item ${t.id === activeThread ? "active" : ""}`}
+                    className={`fin-thread-item ${item.id === activeThread ? "active" : ""}`}
                     onClick={() => {
-                      void selectThread(t.id);
+                      void selectThread(item.id);
                     }}
                   >
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {t.title}
+                      {threadTitleLabel(item.title, lang)}
                     </span>
-                    {t.status !== "idle" && <span className="fin-pill warn">{t.status}</span>}
+                    {item.status !== "idle" && <span className="fin-pill warn">{item.status}</span>}
                   </button>
                 ))}
               </div>
               <div className="fin-muted" style={{ fontSize: 11.5 }}>
-                엔진: Manta Core ({state.manta.available ? state.manta.backend : "미설치"})
+                {t("Engine", "엔진")}: Manta Core ({state.manta.available ? state.manta.backend : t("not installed", "미설치")})
               </div>
             </div>
           </div>
@@ -491,17 +513,18 @@ export function App() {
         {/* Pickle & Meta Muse Floating Pill Bottom Dock */}
         <div className="fin-dock-wrap">
           <nav className="fin-floating-dock" aria-label="Fin navigation">
-            {TABS.filter(t=>t.id!=="work" || state.assignments).map((t) => {
-              const Icon = t.icon;
-              const count = badgeFor(t.id);
+            {TABS.filter(item=>item.id!=="work" || state.assignments).map((item) => {
+              const Icon = item.icon;
+              const count = badgeFor(item.id);
+              const label = t(item.en, item.ko);
               return (
                 <button
-                  key={t.id}
+                  key={item.id}
                   type="button"
-                  className={`fin-dock-btn ${tab === t.id ? "active" : ""}`}
-                  onClick={() => openTab(t.id)}
-                  aria-label={t.label}
-                  title={t.label}
+                  className={`fin-dock-btn ${tab === item.id ? "active" : ""}`}
+                  onClick={() => openTab(item.id)}
+                  aria-label={label}
+                  title={label}
                 >
                   <Icon size={19} />
                   {count > 0 && <span className="fin-dock-dot" />}

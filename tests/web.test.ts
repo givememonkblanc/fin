@@ -56,12 +56,12 @@ test.skipIf(!findChromiumBinary())("manual login opens a live socket and streami
   try {
     fin.calls.requestCall({calleeName:"초기 연결",phoneNumber:"02-555-0100",goal:"누락 승인 복구"});
     let login = await browser.navigate(fin.url + "/?gap");
-    for (let i = 0; i < 50 && !login.elements.some(e => e.text === "연결하기"); ++i) {
+    for (let i = 0; i < 50 && !login.elements.some(e => e.text === "Connect"); ++i) {
       await Bun.sleep(50);
       login = await browser.snapshotPage();
     }
     const token = login.elements.find((e) => e.tag === "input")!;
-    const submit = login.elements.find((e) => e.text === "연결하기")!;
+    const submit = login.elements.find((e) => e.text === "Connect")!;
     await browser.click(token.x, token.y);
     await browser.typeText(fin.token);
     const home = await browser.click(submit.x, submit.y);
@@ -72,13 +72,20 @@ test.skipIf(!findChromiumBinary())("manual login opens a live socket and streami
     }
     expect(recovered.textExcerpt).toContain("누락 승인 복구");
     expect(recovered.title).toBe("3");
-    const workTab = recovered.elements.find(e => e.text.startsWith("맡긴 일"))!;
+    const workTab = recovered.elements.find(e => e.text.startsWith("Tasks"))!;
     const work = await browser.click(workTab.x, workTab.y);
-    expect(work.textExcerpt).toContain("무엇을 맡겨 볼까요?");
-    const chatTab = work.elements.find(e=>e.text.startsWith("채팅"))!;
+    expect(work.textExcerpt).toContain("What should Fin handle?");
+    // Toggle EN -> KO and back to EN
+    const langBtn = work.elements.find(e => e.text.includes("EN") && e.text.includes("KO"))!;
+    const workKo = await browser.click(langBtn.x, langBtn.y);
+    expect(workKo.textExcerpt).toContain("무엇을 맡겨 볼까요?");
+    const langBtnKo = workKo.elements.find(e => e.text.includes("EN") && e.text.includes("KO"))!;
+    const workEn = await browser.click(langBtnKo.x, langBtnKo.y);
+    expect(workEn.textExcerpt).toContain("What should Fin handle?");
+    const chatTab = workEn.elements.find(e=>e.text.startsWith("Chat"))!;
     const chat = await browser.click(chatTab.x,chatTab.y);
     expect(chat.textExcerpt).toContain("누락 승인 복구");
-    expect(chat.elements.some((e) => e.tag === "input" && e.text === "Fin에게 메시지")).toBe(true);
+    expect(chat.elements.some((e) => e.tag === "input" && e.text === "Message Fin")).toBe(true);
     const reply = fin.agent.handleUserPrompt("default", "live message");
     for (let i = 0; i < 25; ++i) fin.browser.setTakeover(i % 2 === 0);
     fin.calls.requestCall({ calleeName: "WS test", phoneNumber: "02-555-0199", goal: "socket connected" });
@@ -112,11 +119,11 @@ test.skipIf(!findChromiumBinary())("chat replaces stale booking text and retries
       content:"예약 확정 · 잘못된 확인번호",createdAt:Date.now(),
       steps:[{id:call.id,tool:"booking_call",label:"예약 전화 요청",status:"done"}]});
     const home = await browser.navigate(fin.url + "/?token=" + fin.token);
-    expect(home.textExcerpt).toContain("통화 종료 · 예약 미확인");
+    expect(home.textExcerpt).toContain("Completed · Unconfirmed");
     expect(home.textExcerpt).not.toContain("잘못된 확인번호");
-    const chatTab = home.elements.find(e=>e.text.startsWith("채팅"))!;
+    const chatTab = home.elements.find(e=>e.text.startsWith("Chat"))!;
     const first = await browser.click(chatTab.x,chatTab.y);
-    expect(first.textExcerpt).toContain("통화 종료 · 예약 미확인");
+    expect(first.textExcerpt).toContain("Completed · Unconfirmed");
     expect(first.textExcerpt).not.toContain("잘못된 확인번호");
     expect(fin.calls.recordReceipt(call.id,{providerSid:"CA_QA",slot:booking.slot,partySize:2,
       venue:call.calleeName,reference:"QA-4321"})).not.toBeNull();
@@ -125,8 +132,8 @@ test.skipIf(!findChromiumBinary())("chat replaces stale booking text and retries
       await Bun.sleep(100);
       updated = (await browser.snapshotPage()).textExcerpt;
     }
-    expect(updated).toContain("예약 확정 · 확인번호 QA-4321");
-    expect(updated).not.toContain("예약 미확인");
+    expect(updated).toContain("Booking confirmed · Ref QA-4321");
+    expect(updated).not.toContain("Unconfirmed");
     let title = "";
     for (let i = 0; i < 30 && title !== "display-2-QA-4321"; i++) {
       await Bun.sleep(100);

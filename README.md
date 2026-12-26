@@ -104,7 +104,7 @@ Do not expose Fin to the internet without a reverse proxy you trust. Tokens, the
 
 Fin is early software (v0.5). Be aware of:
 
-- **Korean-first.** The web UI is Korean only. Phone-call and booking intent detection currently recognizes Korean requests only (for example it looks for 전화/예약). The agent chat itself works in any language your model supports. English intent detection and UI translation are planned, not done.
+- **English UI with Korean toggle (`EN / KO`).** The web UI defaults to English and includes an `EN / KO` switcher in the header. Phone-call and booking intent detection on the server still primarily recognizes Korean requests (for example 전화/예약); the agent chat itself works in any language your model supports.
 - **Phone calls and bookings** need your own Twilio or KAT Cloud account (Korean-oriented flows, Naver place search). The simulator needs no account. Call outcomes are never assumed: a booking counts as confirmed only when you register the venue's confirmation.
 - **Platforms.** Prebuilt binaries: Linux x64 and macOS arm64. Browser tasks look for Chromium at `/usr/bin/chromium`, `/usr/bin/google-chrome` or `/usr/bin/chromium-browser`; on macOS set `FIN_CHROME_PATH`. Windows is not supported.
 - **Calendar sync** reads `.ics` files only (no recurrence rules, exceptions or time-zone IDs).

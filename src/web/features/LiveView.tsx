@@ -17,6 +17,7 @@ import { webUrl } from "../../shared/validation";
 import { apiFetch } from "../api";
 import { FinMascot } from "../components/FinMascot";
 import type { FinThemeId } from "../theme";
+import { useLang } from "../i18n";
 
 interface LiveViewProps {
   browser: BrowserState;
@@ -26,6 +27,7 @@ interface LiveViewProps {
 }
 
 export function LiveView({ browser, devices: initialDevices, theme, onRefresh }: LiveViewProps) {
+  const { t } = useLang();
   const { error, run } = useAction();
   const [target, setTarget] = useState<"browser" | string>("browser");
   const [urlInput, setUrlInput] = useState("");
@@ -68,7 +70,7 @@ export function LiveView({ browser, devices: initialDevices, theme, onRefresh }:
   const runBrowser = (endpoint: string, body: Record<string, unknown>) => perform(async () => {
     if (endpoint === "/api/browser/open") {
       const url = webUrl(urlInput, true);
-      if (!url) throw new Error("올바른 웹 주소를 입력해 주세요.");
+      if (!url) throw new Error(t("Enter a valid web address.", "올바른 웹 주소를 입력해 주세요."));
       body = { url };
     }
     const res = await apiFetch<{ browser: BrowserState }>(endpoint, { method: "POST", body: JSON.stringify(body) });
@@ -89,7 +91,14 @@ export function LiveView({ browser, devices: initialDevices, theme, onRefresh }:
       `/api/devices/${encodeURIComponent(target)}/command`,
       { method: "POST", body: JSON.stringify(body) },
     );
-    if (!result.ok) throw new Error(`기기 명령 실패. ${result.output || "기기 연결 상태를 확인해 주세요."}`);
+    if (!result.ok) {
+      throw new Error(
+        t(
+          `Device command failed. ${result.output || "Check the device connection."}`,
+          `기기 명령 실패. ${result.output || "기기 연결 상태를 확인해 주세요."}`,
+        ),
+      );
+    }
   };
 
   const handleStageClick = async (e: React.MouseEvent<HTMLImageElement>) => {
@@ -134,7 +143,7 @@ export function LiveView({ browser, devices: initialDevices, theme, onRefresh }:
                 disabled={busy}
                 onClick={() => void run(async () => setTarget("browser"))}
               >
-                <Globe size={14} /> Fin 브라우저 (CDP)
+                <Globe size={14} /> {t("Fin Browser (CDP)", "Fin 브라우저 (CDP)")}
               </button>
               {devices.map((d) => (
                 <button
@@ -165,11 +174,11 @@ export function LiveView({ browser, devices: initialDevices, theme, onRefresh }:
               >
                 {browser.takeoverMode ? (
                   <>
-                    <Play size={14} /> 직접 조작 완료
+                    <Play size={14} /> {t("Done taking over", "직접 조작 완료")}
                   </>
                 ) : (
                   <>
-                    <Hand size={14} /> 직접 조작(Takeover)
+                    <Hand size={14} /> {t("Take over", "직접 조작(Takeover)")}
                   </>
                 )}
               </button>
@@ -178,7 +187,7 @@ export function LiveView({ browser, devices: initialDevices, theme, onRefresh }:
 
           {browser.takeoverMode && target === "browser" && (
             <div className="fin-pill warn" style={{ borderRadius: 10, padding: "8px 12px" }}>
-              <Hand size={14} /> {browser.takeoverReason || "화면을 직접 클릭·입력할 수 있습니다."}
+              <Hand size={14} /> {browser.takeoverReason || t("You can click and type directly on the screen.", "화면을 직접 클릭·입력할 수 있습니다.")}
             </div>
           )}
 
@@ -195,7 +204,7 @@ export function LiveView({ browser, devices: initialDevices, theme, onRefresh }:
                 className="fin-btn"
                 onClick={() => void runBrowser("/api/browser/back", {})}
                 disabled={busy || !browser.active}
-                title="뒤로"
+                title={t("Back", "뒤로")}
               >
                 <ArrowLeft size={14} />
               </button>
@@ -206,14 +215,14 @@ export function LiveView({ browser, devices: initialDevices, theme, onRefresh }:
                 placeholder="https://..."
               />
               <button type="submit" className="fin-btn primary" disabled={busy}>
-                이동
+                {t("Go", "이동")}
               </button>
               <button
                 type="button"
                 className="fin-btn"
                 onClick={() => void runBrowser("/api/browser/reload", {})}
                 disabled={busy || !browser.active}
-                title="새로고침"
+                title={t("Reload", "새로고침")}
               >
                 <RefreshCw size={14} />
               </button>
@@ -223,7 +232,7 @@ export function LiveView({ browser, devices: initialDevices, theme, onRefresh }:
                   className="fin-btn danger"
                   onClick={() => void runBrowser("/api/browser/stop", {})}
                   disabled={busy || !browser.active}
-                  title="브라우저 종료"
+                  title={t("Stop browser", "브라우저 종료")}
                 >
                   <Square size={14} />
                 </button>
@@ -244,10 +253,10 @@ export function LiveView({ browser, devices: initialDevices, theme, onRefresh }:
                 <div style={{ color: "#94a3b8", textAlign: "center", padding: 24 }}>
                   <FinMascot mood="happy" theme={theme} size={76} />
                   <div style={{ marginTop: 6, fontWeight: 600, color: "#cbd5e1" }}>
-                    아직 열린 브라우저 화면이 없어요
+                    {t("No browser page is open yet", "아직 열린 브라우저 화면이 없어요")}
                   </div>
                   <div style={{ fontSize: 12, marginTop: 4 }}>
-                    위 주소창에 URL을 입력하거나 채팅에서 사이트를 열어보세요.
+                    {t("Enter a URL above or ask Fin in Chat to open a site.", "위 주소창에 URL을 입력하거나 채팅에서 사이트를 열어보세요.")}
                   </div>
                 </div>
               )
@@ -259,7 +268,7 @@ export function LiveView({ browser, devices: initialDevices, theme, onRefresh }:
               />
             ) : (
               <div style={{ color: "#94a3b8", textAlign: "center", padding: 24 }}>
-                <div>기기 화면을 불러오는 중이거나 캡처할 수 없습니다.</div>
+                <div>{t("Loading device screen or unable to capture.", "기기 화면을 불러오는 중이거나 캡처할 수 없습니다.")}</div>
                 {selectedDevice && (
                   <button
                     type="button"
@@ -267,7 +276,7 @@ export function LiveView({ browser, devices: initialDevices, theme, onRefresh }:
                     style={{ marginTop: 10 }}
                     onClick={() => void perform(() => refreshDeviceScreen(selectedDevice.node_id))}
                   >
-                    화면 다시 불러오기
+                    {t("Reload screen", "화면 다시 불러오기")}
                   </button>
                 )}
               </div>
@@ -286,10 +295,10 @@ export function LiveView({ browser, devices: initialDevices, theme, onRefresh }:
               disabled={busy}
               value={typeInput}
               onChange={(e) => setTypeInput(e.target.value)}
-              placeholder="화면 클릭 후 텍스트 입력 (한글 지원) + Enter..."
+              placeholder={t("Click the screen, then type text + Enter...", "화면 클릭 후 텍스트 입력 (한글 지원) + Enter...")}
             />
             <button type="submit" className="fin-btn primary" disabled={busy || !typeInput || (target === "browser" ? !browser.active : !selectedDevice)}>
-              입력+Enter
+              {t("Type + Enter", "입력+Enter")}
             </button>
             {target === "browser" && (
               <>
@@ -298,7 +307,7 @@ export function LiveView({ browser, devices: initialDevices, theme, onRefresh }:
                   className="fin-btn"
                   onClick={() => void runBrowser("/api/browser/scroll", { deltaY: -360 })}
                   disabled={busy || !browser.active}
-                  title="위로 스크롤"
+                  title={t("Scroll up", "위로 스크롤")}
                 >
                   <ArrowUp size={14} />
                 </button>
@@ -307,7 +316,7 @@ export function LiveView({ browser, devices: initialDevices, theme, onRefresh }:
                   className="fin-btn"
                   onClick={() => void runBrowser("/api/browser/scroll", { deltaY: 360 })}
                   disabled={busy || !browser.active}
-                  title="아래로 스크롤"
+                  title={t("Scroll down", "아래로 스크롤")}
                 >
                   <ArrowDown size={14} />
                 </button>

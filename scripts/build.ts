@@ -34,7 +34,7 @@ for (const file of ["fin-favicon.svg", "manifest.json", "sw.js"]) {
 
 // Write clean index.html pointing at Bun-built assets
 const html = `<!doctype html>
-<html lang="ko">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
