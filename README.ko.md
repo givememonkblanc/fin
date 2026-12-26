@@ -1,13 +1,38 @@
-# Fin (핀) — 한국어
+<p align="center">
+  <img src="docs/brand/social.png" alt="Fin — Local-first personal assistant" width="100%">
+</p>
 
-[English](README.md)
+<p align="center">
+  <a href="https://github.com/givememonkblanc/fin/actions/workflows/ci.yml"><img src="https://github.com/givememonkblanc/fin/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/givememonkblanc/fin/releases"><img src="https://img.shields.io/github/v/release/givememonkblanc/fin?include_prereleases&label=release" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/Rust-SQLite-orange.svg" alt="Rust · SQLite">
+  <a href="https://github.com/givememonkblanc/fin/stargazers"><img src="https://img.shields.io/github/stars/givememonkblanc/fin?style=social" alt="GitHub stars"></a>
+</p>
 
-Fin(핀)은 **실행 전에 먼저 허락을 구하는 로컬 우선 개인 에이전트**입니다. 채팅으로 일을 맡기면 백그라운드에서 처리하고, 전화·예약처럼 되돌리기 어려운 행동은 승인 카드로 멈춰 묻습니다. 데이터와 기억은 내 컴퓨터의 SQLite와 Markdown에 저장됩니다. 실제 전화와 예약에는 직접 연결한 공급자 계정이 필요하며, 모의 통화로 전체 흐름을 먼저 시험할 수 있습니다.
+<h3 align="center">핀은 전화를 걸거나 예약하기 전에 먼저 승인을 요청합니다.</h3>
 
-빠른 시작은 [English README](README.md#quick-start)를 따르세요. 아래는 상세 안내입니다.
+<p align="center">
+  채팅으로 웹페이지 확인이나 일정 조율을 맡기세요. 전화나 예약은 <strong>승인 카드</strong>에서 확인한 뒤 실행합니다. 결정과 결과는 내 컴퓨터의 <strong>SQLite</strong>에 기록되며, 기억은 Markdown으로 편집할 수 있습니다.
+</p>
 
-Fin(핀)은 **실행 전에 먼저 허락을 구하는 로컬 우선 개인 에이전트**입니다. 채팅으로 일을 맡기면 백그라운드에서 처리하고, 전화·예약처럼 되돌리기 어려운 행동은 승인 카드로 멈춰 묻습니다. 데이터와 기억은 내 컴퓨터의 SQLite와 Markdown에 저장됩니다. 실제 전화와 예약에는 직접 연결한 공급자 계정이 필요하며, 모의 통화로 전체 흐름을 먼저 시험할 수 있습니다. 설치와 설정은 아래 한국어 안내를 따르세요.
+<p align="center">
+  <a href="README.md#quick-start">빠른 시작</a> ·
+  <a href="#rust-서버-시작">서버 실행</a> ·
+  <a href="#맡긴-일">맡긴 일</a> ·
+  <a href="#전화와-kat-cloud">전화 설정</a> ·
+  <a href="README.md">English</a>
+</p>
 
+---
+
+<p align="center">
+  <img src="docs/demo.gif" alt="Fin — 모의 통화 승인" width="100%">
+  <br>
+  <sub>모의 통화로 승인과 기록 과정을 체험할 수 있습니다. 실제 통화와 예약에는 공급자 계정이 필요합니다. <a href="docs/demo.mp4">MP4</a></sub>
+</p>
+
+---
 
 ## 상세 안내
 
@@ -139,3 +164,16 @@ Fin은 같은 대화의 최근 기록을 최대 12개, 약 6천 자까지 모델
 - With Manta installed, Fin opens one ACP session per chat and queues prompts. Set `FIN_DISABLE_MANTA=1` for the local command router. For long approvals, the MCP client should repeat `fin_wait_for_approval` with the returned `approvalId` until the result is ready. Restarting Fin expires pending live ACP and MCP approvals. If the model returns an empty reply, an interrupted response or raw DeepSeek tool markup, check the activity and approvals before repeating the request. Pending cards and calls may already exist. For booking calls linked to a chat, the displayed status comes from the call record and updates when a matching receipt arrives.
 - Twilio callbacks and voice streams use separate, single-use credentials valid for five minutes. Protect the public endpoint with HTTPS and keep callback URLs out of access logs.
 - Daily log filenames use the server's local time. Set `TZ=Asia/Seoul` for Korean dates on a UTC host or container.
+
+---
+
+<p align="center">
+  <strong>Manta 생태계</strong>
+  <br>
+  <a href="https://github.com/givememonkblanc/manta">Manta CLI</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide">Manta IDE</a> ·
+  <a href="https://github.com/givememonkblanc/remora">Remora</a> ·
+  <strong>Fin</strong> ·
+  <a href="https://github.com/givememonkblanc/manta-lab">Manta Lab</a> ·
+  Manta Train (비공개)
+</p>

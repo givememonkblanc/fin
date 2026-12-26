@@ -1,12 +1,39 @@
-# Fin (핀)
+<p align="center">
+  <img src="docs/brand/social.png" alt="Fin — Local-first personal assistant" width="100%">
+</p>
 
-**A local-first personal agent that asks before it acts.** Hand Fin a chore in chat — watch a page, compare restaurants, schedule with a friend, place a call — and it works in the background, then stops for your approval before anything with side effects.
+<p align="center">
+  <a href="https://github.com/givememonkblanc/fin/actions/workflows/ci.yml"><img src="https://github.com/givememonkblanc/fin/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/givememonkblanc/fin/releases"><img src="https://img.shields.io/github/v/release/givememonkblanc/fin?include_prereleases&label=release" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/Rust-SQLite-orange.svg" alt="Rust · SQLite">
+  <a href="https://github.com/givememonkblanc/fin/stargazers"><img src="https://img.shields.io/github/stars/givememonkblanc/fin?style=social" alt="GitHub stars"></a>
+</p>
 
-[한국어](README.ko.md) · [Quick start](#quick-start) · [Safety model](#safety-model) · [Limitations](#limitations) · [Architecture](docs/ARCHITECTURE.md) · [Contribute](CONTRIBUTING.md)
+<h3 align="center">A personal assistant that asks before it acts.</h3>
 
-<p align="center"><img src="docs/demo.gif" alt="Fin asks for approval before placing a call" width="720"><br><sub>Hand Fin a call → it stops for your approval → the decision is logged. (Simulated call, no provider account needed. <a href="docs/demo.mp4">MP4</a>)</sub></p>
+<p align="center">
+  Ask Fin to watch a page, coordinate schedules or place a call. Review an <strong>approval card</strong> before a call or booking goes ahead. Decisions and outcomes stay in a local <strong>SQLite</strong> audit log.
+</p>
 
-<p align="center"><img src="docs/work.png" alt="Fin desktop: hand over a task, see what Fin is handling" width="720"><br><img src="docs/work-mobile.png" alt="Fin on mobile" width="240"></p>
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#safety-model">Safety model</a> ·
+  <a href="#limitations">Limitations</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a> ·
+  <a href="README.ko.md">한국어</a>
+</p>
+
+---
+
+<p align="center">
+  <img src="docs/demo.gif" alt="Fin requests approval before placing a simulated call" width="100%">
+  <br>
+  <sub>Follow a simulated call from the request to the approval card and the audit log. No provider account required. <a href="docs/demo.mp4">MP4</a></sub>
+</p>
+
+---
 
 ## What it does
 
@@ -19,6 +46,11 @@
 - **One binary.** The server is a Rust executable with the web UI embedded. It needs no Node.js or Bun at runtime and uses your installed [Manta Core](https://github.com/givememonkblanc/manta) as the agent engine.
 
 Real phone calls and bookings need your own provider accounts. The simulator lets you try the full flow without placing a real call.
+
+<p align="center">
+  <img src="docs/work.png" alt="Fin task list on desktop" width="72%">
+  <img src="docs/work-mobile.png" alt="Fin task list on mobile" width="22%">
+</p>
 
 ## Quick start
 
@@ -83,3 +115,16 @@ Fin is early software (v0.5). Be aware of:
 ## License
 
 MIT. Fin bundles the Manta CLI in release archives; see [NOTICE](NOTICE) and the included third-party license files.
+
+---
+
+<p align="center">
+  <strong>Manta Ecosystem</strong>
+  <br>
+  <a href="https://github.com/givememonkblanc/manta">Manta CLI</a> ·
+  <a href="https://github.com/givememonkblanc/manta-ide">Manta IDE</a> ·
+  <a href="https://github.com/givememonkblanc/remora">Remora</a> ·
+  <strong>Fin</strong> ·
+  <a href="https://github.com/givememonkblanc/manta-lab">Manta Lab</a> ·
+  Manta Train (private)
+</p>
