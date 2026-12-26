@@ -57,7 +57,7 @@ Real phone calls and bookings need your own provider accounts. The simulator let
 **Download** the [latest release](https://github.com/givememonkblanc/fin/releases/latest) for Linux x64 or macOS arm64. It bundles the Manta CLI, so nothing else is required.
 
 ```bash
-tar xzf fin-v0.5.1-linux-x64.tar.gz && cd fin-v0.5.1-linux-x64
+tar xzf fin-v0.5.2-linux-x64.tar.gz && cd fin-v0.5.2-linux-x64
 ./run-fin.sh          # prints an 'Open: http://127.0.0.1:7900/?token=…' link; open it
 ```
 
