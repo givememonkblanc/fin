@@ -536,9 +536,13 @@ async fn tool(a: &App, t: &Turn, name: &str, input: V) -> Result<V> {
     result
 }
 pub async fn mcp(State(a): State<App>, h: HeaderMap, Json(body): Json<V>) -> Response {
+    if !host_allowed(&a, &h) || !origin_ok(&a, &h) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
     let key = bearer(&h);
     let turn = a.turns.lock().unwrap().get(key).cloned();
-    if turn.is_none() && !bool::from(a.token.as_bytes().ct_eq(key.as_bytes())) {
+    let extras = env("FIN_EXTRA_TOKENS");
+    if turn.is_none() && !token_matches(&a.token, extras.as_deref(), key) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     let result = match txt(&body["method"]) {
@@ -605,8 +609,13 @@ async fn acp(a: &App, t: &Turn, key: &str, prompt: &str) -> Result<String> {
         .current_dir(&work)
         .kill_on_drop(true)
         .env_remove("FIN_TOKEN")
+        .env_remove("FIN_EXTRA_TOKENS")
         .env_remove("OPENAI_API_KEY")
+        .env_remove("ANTHROPIC_API_KEY")
+        .env_remove("GEMINI_API_KEY")
+        .env_remove("OPENROUTER_API_KEY")
         .env_remove("KATCLOUD_API_KEY")
+        .env_remove("MANTA_COMMIT_TOKEN")
         .env("MANTA_REMORA_CLIENT", "fin")
         .env("MANTA_TRACE_ID", txt(&t.trace))
         .stdin(Stdio::piped())

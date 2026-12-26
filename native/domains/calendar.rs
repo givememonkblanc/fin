@@ -187,37 +187,24 @@ async fn raw(source: &str) -> Result<Arc<String>> {
         .insert(source.into(), (Instant::now(), text.clone()));
     Ok(text)
 }
-fn read_file(path: &str) -> Result<String> {
-    let meta = std::fs::metadata(path)?;
-    anyhow::ensure!(
-        meta.is_file() && meta.len() <= MAX_BYTES as u64,
-        "not a small file"
-    );
-    Ok(String::from_utf8_lossy(&std::fs::read(path)?).into_owned())
-}
-/// Events from `source` (URL or file path). Any failure yields an empty list, like the TS server.
+/// Events from an http(s) `source` URL. Local filesystem paths and failures yield an empty list.
 pub async fn fetch(source: &str, now_ms: i64, horizon_days: i64) -> Vec<V> {
     let source = source.trim();
-    if source.is_empty() {
+    if source.is_empty() || !is_remote(source) {
         return vec![];
     }
-    let text = if is_remote(source) {
-        raw(source).await.map(|t| t.to_string())
-    } else {
-        read_file(source)
-    };
-    text.map(|t| parse(&t, now_ms, horizon_days))
+    raw(source)
+        .await
+        .map(|t| parse(&t, now_ms, horizon_days))
         .unwrap_or_default()
 }
 /// Next five events for the briefing, from the already downloaded feed (never waits on the network).
 pub fn upcoming(v: &V) -> Vec<V> {
     let source = txt(&v["calendarIcsUrl"]).trim();
-    let text = if source.is_empty() {
+    let text = if source.is_empty() || !is_remote(source) {
         None
-    } else if is_remote(source) {
-        cached(source).map(|t| t.to_string())
     } else {
-        read_file(source).ok()
+        cached(source).map(|t| t.to_string())
     };
     let mut events = text.map(|t| parse(&t, now(), 7)).unwrap_or_default();
     events.truncate(5);
@@ -466,7 +453,7 @@ mod tests {
         );
     }
     #[tokio::test]
-    async fn reads_a_local_file_and_follows_https_safe_redirects_only() {
+    async fn rejects_local_file_paths_and_follows_https_safe_redirects_only() {
         let dir = tempfile::tempdir().unwrap();
         let now = ms(2030, 11, 9, 0, 0);
         let path = dir.path().join("me.ics");
@@ -475,7 +462,8 @@ mod tests {
             feed("BEGIN:VEVENT\r\nSUMMARY:File\r\nDTSTART:20301110T100000Z\r\nEND:VEVENT\r\n"),
         )
         .unwrap();
-        assert_eq!(fetch(path.to_str().unwrap(), now, 7).await.len(), 1);
+        assert!(fetch(path.to_str().unwrap(), now, 7).await.is_empty());
+        assert!(upcoming(&json!({"calendarIcsUrl": path.to_str().unwrap()})).is_empty());
         let body =
             feed("BEGIN:VEVENT\r\nSUMMARY:Hop\r\nDTSTART:20301110T100000Z\r\nEND:VEVENT\r\n");
         let router = Router::new()

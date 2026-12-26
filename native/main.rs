@@ -1,20 +1,14 @@
 mod agent;
-mod api;
-mod booking;
-mod browser;
-mod calendar;
-mod evidence;
-mod heartbeat;
-mod jobs;
-mod meeting;
-mod places;
-mod reef;
-mod services;
-mod setup;
-mod store;
-mod team;
-mod telegram;
-mod twilio;
+mod channels;
+mod domains;
+mod http;
+mod storage;
+
+pub(crate) use agent::{browser, evidence, team};
+pub(crate) use channels::{services, telegram, twilio};
+pub(crate) use domains::{booking, calendar, heartbeat, jobs, meeting, places};
+pub(crate) use http::{api, setup};
+pub(crate) use storage::{reef, store};
 use anyhow::{Context, Result};
 use axum::{
     Json, Router,
@@ -96,7 +90,37 @@ fn req<'a>(b: &'a V, k: &str) -> Result<&'a str> {
         .filter(|s| !s.is_empty())
         .ok_or_else(|| err(400, "필수 입력을 확인해 주세요."))
 }
-fn web_url(s: &str) -> Result<reqwest::Url> {
+fn is_private_or_metadata_host(host: &str) -> bool {
+    let h = host.trim().trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase();
+    if h.is_empty() || h == "localhost" || h.ends_with(".localhost") || h.ends_with(".local") {
+        return true;
+    }
+    if let Ok(ip) = h.parse::<std::net::IpAddr>() {
+        return match ip {
+            std::net::IpAddr::V4(v4) => {
+                v4.is_loopback()
+                    || v4.is_private()
+                    || v4.is_link_local()
+                    || v4.is_unspecified()
+                    || v4.is_broadcast()
+                    || v4.is_multicast()
+                    || (v4.octets()[0] == 100 && (v4.octets()[1] & 0b1100_0000) == 64)
+            }
+            std::net::IpAddr::V6(v6) => {
+                if let Some(v4) = v6.to_ipv4_mapped() {
+                    return is_private_or_metadata_host(&v4.to_string());
+                }
+                v6.is_loopback()
+                    || v6.is_unspecified()
+                    || v6.is_multicast()
+                    || v6.is_unique_local()
+                    || v6.is_unicast_link_local()
+            }
+        };
+    }
+    false
+}
+fn local_or_web_url(s: &str) -> Result<reqwest::Url> {
     reqwest::Url::parse(s)
         .ok()
         .filter(|u| {
@@ -106,6 +130,21 @@ fn web_url(s: &str) -> Result<reqwest::Url> {
                 && u.password().is_none()
         })
         .ok_or_else(|| err(400, "유효한 HTTP(S) 주소가 필요합니다."))
+}
+fn public_web_url(s: &str) -> Result<reqwest::Url> {
+    let u = local_or_web_url(s)?;
+    let host = u.host_str().unwrap_or("");
+    if is_private_or_metadata_host(host) {
+        return Err(err(400, "내부 네트워크 또는 로컬 주소에는 접근할 수 없습니다."));
+    }
+    Ok(u)
+}
+fn web_url(s: &str) -> Result<reqwest::Url> {
+    if cfg!(test) || env("FIN_ALLOW_PRIVATE_URLS").as_deref() == Some("1") {
+        local_or_web_url(s)
+    } else {
+        public_web_url(s)
+    }
 }
 #[derive(Debug)]
 struct Public(u16, &'static str);
@@ -446,4 +485,24 @@ fn multi_token_auth_matches_primary_and_rotated_extra_tokens() {
     assert!(token_matches("primary-tok", Some("rot-1, rot-2"), "rot-2"));
     assert!(!token_matches("primary-tok", Some("rot-1, rot-2"), "wrong"));
     assert!(!token_matches("primary-tok", Some("rot-1, rot-2"), ""));
+}
+
+#[cfg(test)]
+#[test]
+fn public_web_url_blocks_ssrf_loopback_private_and_metadata() {
+    assert!(public_web_url("https://example.com/menu").is_ok());
+    for bad in [
+        "http://127.0.0.1:8343/v1/models",
+        "http://localhost:7900/api/state",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://10.0.0.5/internal",
+        "http://172.16.0.1/admin",
+        "http://192.168.1.1/router",
+        "http://[::1]:8340/api/traces",
+        "http://[::ffff:169.254.169.254]/latest",
+        "http://0.0.0.0:80/",
+        "file:///etc/passwd",
+    ] {
+        assert!(public_web_url(bad).is_err(), "expected SSRF rejection for {bad}");
+    }
 }

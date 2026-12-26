@@ -5,7 +5,7 @@ use store::one;
 fn hub(a: &App, path: &str, post: bool) -> Result<reqwest::RequestBuilder> {
     let v = a.v()?;
     let base = req(&v, "mantaHubUrl")?.trim_end_matches('/');
-    let url = web_url(&format!("{base}/api/devices{path}"))?;
+    let url = local_or_web_url(&format!("{base}/api/devices{path}"))?;
     let mut r = if post {
         a.http.post(url)
     } else {

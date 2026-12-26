@@ -24,7 +24,7 @@ pub fn load() -> Option<Advisor> {
     }
     let model: String = value("default_model")?;
     let key: String =
-        if web_url(&base).ok()?.port() == Some(8343) && root.join("remora/router.json").exists() {
+        if local_or_web_url(&base).ok()?.port() == Some(8343) && root.join("remora/router.json").exists() {
             let k = std::fs::read_to_string(root.join("remora/fin.key"))
                 .ok()?
                 .trim()

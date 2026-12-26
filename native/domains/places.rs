@@ -42,7 +42,36 @@ pub fn party(s: &str) -> Option<u64> {
     let n = booking::party(matches.next()?.as_str())?;
     (matches.next().is_none() && n > 0).then_some(n)
 }
+const DEFAULT_PLACE_KEYWORDS: &[&str] = &[
+    "파스타",
+    "한정식",
+    "한식",
+    "일식",
+    "스시",
+    "초밥",
+    "이탈리안",
+    "프렌치",
+    "중식",
+    "양식",
+    "스테이크",
+    "한우",
+    "고기",
+    "삼겹살",
+    "갈비",
+    "피자",
+    "호텔 뷔페",
+    "뷔페",
+    "카페",
+    "레스토랑",
+    "식당",
+    "맛집",
+];
+
 fn query(s: &str) -> Option<String> {
+    query_with_config(s, &DomainConfig::load())
+}
+
+fn query_with_config(s: &str, cfg: &DomainConfig) -> Option<String> {
     if !Regex::new("찾아|검색|비교|추천").ok()?.is_match(s)
         || Regex::new(r"검색.{0,5}(하지|말|금지)|찾지\s*(마|말)|https?://|감시|알림|예약\s*해|조율")
             .ok()?
@@ -50,7 +79,25 @@ fn query(s: &str) -> Option<String> {
     {
         return None;
     }
-    let re=Regex::new(r"(?:^|[\s,])([가-힣]{2,12}?)(?:에서|에|의)?\s+(?:(?:인근|근처|주변|부근|쪽|리뷰 많은)\s+)?(파스타|한정식|한식|일식|스시|초밥|이탈리안|프렌치|중식|양식|스테이크|한우|고기|삼겹살|갈비|피자|호텔 뷔페|뷔페|카페|레스토랑|식당|맛집)(?:집들?)?").ok()?;
+    let mut terms: Vec<String> = DEFAULT_PLACE_KEYWORDS
+        .iter()
+        .map(|k| regex::escape(k))
+        .collect();
+    for extra in cfg.keywords.iter().chain(cfg.categories.iter()) {
+        let t = extra.trim();
+        if !t.is_empty() && t != "*" {
+            let esc = regex::escape(t);
+            if !terms.contains(&esc) {
+                terms.push(esc);
+            }
+        }
+    }
+    terms.sort_by_key(|t| std::cmp::Reverse(t.len()));
+    let pattern = format!(
+        r"(?:^|[\s,])([가-힣]{{2,12}}?)(?:에서|에|의)?\s+(?:(?:인근|근처|주변|부근|쪽|리뷰 많은)\s+)?({})(?:집들?)?",
+        terms.join("|")
+    );
+    let re = Regex::new(&pattern).ok()?;
     let mut matches = re.captures_iter(s);
     let c = matches.next()?;
     let rest = &s[c.get(0)?.end()..];
@@ -70,6 +117,7 @@ fn query(s: &str) -> Option<String> {
 #[derive(Clone, Debug)]
 struct DomainConfig {
     categories: Vec<String>,
+    keywords: Vec<String>,
     criteria: Vec<String>,
 }
 
@@ -77,6 +125,7 @@ impl Default for DomainConfig {
     fn default() -> Self {
         Self {
             categories: vec!["restaurant".to_owned()],
+            keywords: Vec::new(),
             criteria: vec!["주차".to_owned(), "단체 이용 가능".to_owned()],
         }
     }
@@ -95,6 +144,14 @@ impl DomainConfig {
             if !parsed.is_empty() {
                 cfg.categories = parsed;
             }
+        }
+        if let Some(arr) = val["placeKeywords"].as_array() {
+            cfg.keywords = arr
+                .iter()
+                .filter_map(|v| v.as_str().map(str::trim))
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned)
+                .collect();
         }
         if let Some(arr) = val["criteria"].as_array() {
             let parsed: Vec<String> = arr
@@ -455,9 +512,15 @@ async fn ranking_is_scoped_and_never_dials_without_approval() {
 fn custom_domain_config_unlocks_non_restaurant_categories() {
     let cfg = DomainConfig::from_json(&json!({
         "placeCategories": ["clinic", "cafe"],
+        "placeKeywords": ["내과", "치과"],
         "criteria": ["예약", "주차"]
     }));
     assert_eq!(cfg.categories, vec!["clinic", "cafe"]);
+    assert_eq!(
+        query_with_config("강남 내과 찾아줘", &cfg).as_deref(),
+        Some("강남 내과")
+    );
+    assert!(query_with_config("강남 내과 찾아줘", &DomainConfig::default()).is_none());
     let items = json!({
         "PlaceListBusinessesItem:101": {
             "id": "101",

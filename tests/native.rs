@@ -22,6 +22,9 @@ impl Drop for Server {
 }
 impl Server {
     fn start(dir: &Path, manta: Option<&Path>) -> Self {
+        Self::start_with_private(dir, manta, true)
+    }
+    fn start_with_private(dir: &Path, manta: Option<&Path>, allow_private: bool) -> Self {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_fin"));
         cmd.env_clear()
             .env("FIN_DATA_DIR", dir)
@@ -30,6 +33,9 @@ impl Server {
             .env("FIN_PORT", "0")
             .env("FIN_PAUSE_AUTOMATION", "1")
             .stdout(Stdio::piped());
+        if allow_private {
+            cmd.env("FIN_ALLOW_PRIVATE_URLS", "1");
+        }
         if let Some(path) = manta {
             cmd.env("FIN_MANTA_BIN", path);
         } else {
@@ -73,6 +79,25 @@ impl Server {
         self.api(Method::POST, path, body, 200).await
     }
 }
+#[tokio::test]
+async fn ssrf_private_and_metadata_urls_are_blocked_by_default() {
+    let d = tempdir().unwrap();
+    let s = Server::start_with_private(d.path(), None, false);
+    for bad in [
+        "http://169.254.169.254/latest/meta-data/",
+        "http://127.0.0.1:8343/v1/models",
+        "http://localhost:7900/api/bootstrap",
+    ] {
+        s.api(
+            Method::POST,
+            "watchers",
+            json!({"name":"ssrf","url":bad,"condition":"ok"}),
+            400,
+        )
+        .await;
+    }
+}
+
 #[tokio::test]
 async fn private_routes_and_scoped_tools() {
     let d = tempdir().unwrap();

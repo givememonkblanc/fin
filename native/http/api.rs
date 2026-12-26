@@ -156,7 +156,7 @@ pub async fn run(a: App, method: &str, path: &str, q: &Q, b: V) -> Result<V> {
         ("POST", ["suggestions", key, "accept"]) => {
             let s = one(
                 &a.db(),
-                "SELECT * FROM suggestions WHERE id=? AND status='active' AND source='watcher'",
+                "SELECT * FROM suggestions WHERE id=? AND status='active'",
                 key,
             )?;
             if a.db().execute(
@@ -166,7 +166,16 @@ pub async fn run(a: App, method: &str, path: &str, q: &Q, b: V) -> Result<V> {
             {
                 return Err(err(409, "이미 처리 중입니다."));
             }
-            let result = browser::run(&a, "open", &json!({"url":s["prompt"]}), false).await;
+            let result = if txt(&s["source"]) == "watcher" {
+                browser::run(&a, "open", &json!({"url":s["prompt"]}), false).await
+            } else {
+                let prompt = txt(&s["prompt"]).trim();
+                if prompt.is_empty() {
+                    Ok(json!({"ok":true}))
+                } else {
+                    agent::chat(a.clone(), "default".into(), json!({"text":prompt}), true).await
+                }
+            };
             a.db().execute(
                 "UPDATE suggestions SET status=? WHERE id=?",
                 params![
